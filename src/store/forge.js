@@ -32,18 +32,34 @@ export function isConditionFailure(err) {
 /** @param {string} entity @param {string} attr */
 function indexFor(entity, attr) {
   const def = /** @type {any} */ (ENTITIES)[entity];
-  const idx = def?.indexes.find((/** @type {string[]} */ i) => i[1] === attr);
-  if (!idx) throw new Error(`no index on ${entity}.${attr}`);
-  return idx[0];
+  if (!def?.indexes.includes(attr)) throw new Error(`no index on ${entity}.${attr}`);
+  return attr; // simple index: its name is the attribute
 }
+
+/**
+ * Stored shape: the declared typed attributes (for conditions and indexes)
+ * plus the whole record in one `any` attribute `d`. Nothing relies on the
+ * store keeping undeclared fields.
+ * @param {string} entity @param {any} value
+ */
+export function encode(entity, value) {
+  const def = /** @type {any} */ (ENTITIES)[entity];
+  if (!def) throw new Error(`unknown entity ${entity}`);
+  /** @type {Record<string, unknown>} */
+  const out = { d: value };
+  for (const attr of Object.keys(def.attrs)) if (value?.[attr] !== undefined && value[attr] !== null) out[attr] = value[attr];
+  return out;
+}
+
+/** @param {any} stored */
+export const decode = (stored) => (stored === null || stored === undefined ? undefined : stored.d);
 
 export function createForgeStore({ log = (/** @type {any} */ _x) => {} } = {}) {
   return {
     kind: 'forge',
     /** @param {string} entity @param {string} key */
     async get(entity, key) {
-      const v = await kvs.entity(entity).get(key);
-      return v === null ? undefined : v;
+      return decode(await kvs.entity(entity).get(key));
     },
     /** @param {import('./memory.js').TxnOp[]} ops */
     async transact(ops) {
@@ -55,11 +71,12 @@ export function createForgeStore({ log = (/** @type {any} */ _x) => {} } = {}) {
       for (const op of ops) {
         const entity = { entityName: op.entity, ...(op.cond && op.cond.length ? { conditions: toFilter(op.cond) } : {}) };
         if (op.op === 'set') {
-          const bytes = sizeOf(op.value);
+          const stored = encode(op.entity, op.value);
+          const bytes = sizeOf(stored);
           if (bytes > LIMITS.forgeObjectBytes) throw new StoreLimitError(`${op.entity} record is ${bytes} bytes`);
           total += bytes;
           const ttl = /** @type {any} */ (op).ttlSeconds;
-          t = t.set(op.key, op.value, entity, ttl ? { ttl: { unit: 'SECONDS', value: ttl } } : undefined);
+          t = t.set(op.key, stored, entity, ttl ? { ttl: { unit: 'SECONDS', value: ttl } } : undefined);
         } else if (op.op === 'delete') t = t.delete(op.key, entity);
         else t = t.check(op.key, entity);
       }
@@ -83,7 +100,7 @@ export function createForgeStore({ log = (/** @type {any} */ _x) => {} } = {}) {
         .where(WhereConditions.equalTo(q.equals))
         .limit(Math.min(q.limit ?? 100, 100))
         .getMany();
-      return res.results.map((/** @type {any} */ r) => ({ key: r.key, value: r.value }));
+      return res.results.map((/** @type {any} */ r) => ({ key: r.key, value: decode(r.value) }));
     },
     /** @param {string} key @param {string} value */
     setSecret: (key, value) => kvs.setSecret(key, value),

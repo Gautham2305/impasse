@@ -71,7 +71,7 @@ export async function sealReceipt(store, body, { now }) {
   const sig = await signHash(store, contentHash, { now });
   return {
     id: body.id,
-    scopeId: body.scopeId ?? '',
+    scopeId: body.scopeId || 'none', // CE strings must be non-empty
     seq: body.ledgerVersion,
     lifecycle: 'ACTIVE',
     body,

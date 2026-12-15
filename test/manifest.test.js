@@ -1,0 +1,28 @@
+// The generated manifest stays in step with the code's tool and entity tables.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildManifest, toYaml } from '../tools/gen-manifest.mjs';
+import { TOOLS } from '../src/services/tools.js';
+import * as entry from '../src/index.js';
+
+test('manifest.yml matches the generator output', () => {
+  const onDisk = readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8');
+  const appId = onDisk.match(/^\s+id:\s*"?(ari:cloud:ecosystem::app\/[0-9a-f-]+)"?/m)?.[1];
+  const body = onDisk.split('\n').slice(1).join('\n').trim();
+  assert.equal(body, toYaml(buildManifest({ appId, ui: [] })).trim(), 'run node tools/gen-manifest.mjs');
+});
+
+test('every function handler is exported by src/index.js; every tool is exposed over MCP and to the agent', () => {
+  const m = buildManifest({});
+  for (const f of m.modules.function) assert.equal(typeof entry[f.handler.replace('index.', '')], 'function', f.handler);
+  const mcp = m.modules['rovo:mcp'][0].tools;
+  assert.deepEqual(mcp, TOOLS.map((t) => t.key));
+  assert.ok(mcp.length <= 50);
+  assert.deepEqual(m.modules['rovo:agent'][0].actions, mcp);
+  assert.ok(m.modules['rovo:agent'][0].name.length <= 30);
+  assert.ok(m.modules['rovo:mcp'][0].name.length <= 30);
+  const keys = Object.values(m.modules).flat().map((x) => x.key);
+  assert.equal(new Set(keys).size, keys.length, 'module keys unique');
+  assert.ok(!m.permissions.scopes.some((s) => s.startsWith('write:')), 'no write scopes yet');
+});

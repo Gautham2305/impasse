@@ -35,7 +35,10 @@ function assertTypes(entity, value) {
   for (const [attr, type] of Object.entries(def.attrs)) {
     const v = value[attr];
     if (v === undefined) continue;
-    if (type === 'integer' && !Number.isSafeInteger(v)) throw new Error(`${entity}.${attr} must be an integer`);
+    // Forge CE integers are 32-bit signed [D]; timestamps must be float.
+    if (type === 'integer' && !(Number.isSafeInteger(v) && v >= -2147483648 && v <= 2147483647)) throw new Error(`${entity}.${attr} must be a 32-bit integer`);
+    if (type === 'float' && !(typeof v === 'number' && Number.isFinite(v))) throw new Error(`${entity}.${attr} must be a number`);
+    if (type === 'string' && v === '') throw new Error(`${entity}.${attr} must not be empty`);
     if (type === 'string' && typeof v !== 'string') throw new Error(`${entity}.${attr} must be a string`);
   }
 }

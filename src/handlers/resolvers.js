@@ -3,7 +3,9 @@
  * UI resolvers (global page, issue panel, admin page, macro). Every tool is
  * also available here under its key; UI-only functions follow.
  */
-import Resolver from '@forge/resolver';
+import ResolverModule from '@forge/resolver';
+// CJS interop: the Forge bundler yields the class, plain Node ESM yields the exports object.
+const Resolver = /** @type {any} */ (ResolverModule).default ?? ResolverModule;
 import { TOOLS, runTool } from '../services/tools.js';
 import { makeDeps, accountIdOf, log } from './deps.js';
 import { ImpasseError } from '../store/errors.js';
