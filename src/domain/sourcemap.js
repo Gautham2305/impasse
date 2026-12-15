@@ -1,0 +1,219 @@
+// @ts-check
+/**
+ * Pure mapping from product data to commitments (blueprint §3).
+ * One source fact → one commitment → one edge. Ids use issue ids, not keys.
+ * New commitments from fields/links/macros are CONFIRMED (the source is the
+ * owner's own structured statement); text readings start UNCONFIRMED.
+ * Owner-declared levers (strength, flex, cost) are never taken from sync.
+ */
+import { hashOf, sha256Hex } from './canonical.js';
+import { parseDate, formatDate } from './dates.js';
+import { extractReadings, normalizeText } from './extract.js';
+
+export const MACRO_KEY = 'impasse-commitment';
+export const ESTIMATE_ASSUMPTION = '1 estimate day = 1 calendar day (8 h)';
+
+/**
+ * @param {any[]} issues   Jira search results
+ * @param {{startFieldId?: string|null}} [opts]
+ */
+export function mapIssues(issues, opts = {}) {
+  const ids = new Set(issues.map((i) => String(i.id)));
+  /** @type {any[]} */
+  const events = [];
+  /** @type {any[]} */
+  const updates = [];
+  /** @type {{ref:string, reason:string}[]} */
+  const invalid = [];
+  /** @type {Map<string, string>} */
+  const keyToId = new Map();
+  const seenLinks = new Set();
+  for (const i of issues) {
+    const id = String(i.id);
+    const f = i.fields ?? {};
+    keyToId.set(i.key, id);
+    const label = `${i.key} ${String(f.summary ?? '').slice(0, 60)}`.trim();
+    const lane = String(f.project?.name ?? f.project?.key ?? '');
+    events.push({ id: `e:${id}:s`, kind: 'start', task: id, lane, label: `${label} starts` }, { id: `e:${id}:f`, kind: 'finish', task: id, lane, label });
+    const owner = f.assignee?.accountId ?? f.reporter?.accountId ?? null;
+    const ownerObj = owner ? { accountId: owner, name: f.assignee?.displayName ?? f.reporter?.displayName ?? null, team: lane } : null;
+    const version = Date.parse(f.updated ?? '') || 0;
+    const base = (/** @type {string} */ cid, /** @type {any} */ c, /** @type {string} */ fieldName) => ({
+      cid,
+      commitment: { ...c, id: cid, strength: 'HARD', status: 'CONFIRMED', owner: ownerObj, src: `i:${id}`, source: { type: 'jira-field', ref: i.key, label: `${i.key} · ${fieldName}` } },
+      ownerId: owner,
+      fingerprint: hashOf({ f: fieldName, v: c.value }),
+      sourceVersion: version,
+    });
+    const date = (/** @type {any} */ raw, /** @type {string} */ what) => {
+      if (raw === null || raw === undefined || raw === '') return null;
+      try {
+        return formatDate(parseDate(String(raw).slice(0, 10)));
+      } catch {
+        invalid.push({ ref: `${i.key}:${what}`, reason: 'INVALID_DATE' });
+        return null;
+      }
+    };
+    const due = date(f.duedate, 'due');
+    updates.push(due ? base(`j:${id}:due`, { kind: 'DEADLINE', subject: { event: `e:${id}:f` }, value: due }, 'Due date') : { cid: `j:${id}:due`, absent: true });
+    const startRaw = opts.startFieldId ? f[opts.startFieldId] : null;
+    const start = date(startRaw, 'start');
+    updates.push(start ? base(`j:${id}:start`, { kind: 'RELEASE', subject: { event: `e:${id}:s` }, value: start }, 'Start date') : { cid: `j:${id}:start`, absent: true });
+    const est = f.timeoriginalestimate;
+    if (Number.isSafeInteger(est) && est > 0) {
+      const days = Math.ceil(est / 28800);
+      if (days <= 3650) updates.push({ ...base(`j:${id}:est`, { kind: 'DURATION', subject: { task: id }, value: days }, 'Original estimate'), assumption: ESTIMATE_ASSUMPTION });
+      else invalid.push({ ref: `${i.key}:estimate`, reason: 'INVALID_NUMBER' });
+    } else updates.push({ cid: `j:${id}:est`, absent: true });
+    for (const l of f.issuelinks ?? []) {
+      if (String(l?.type?.name ?? '').toLowerCase() !== 'blocks' || seenLinks.has(String(l.id))) continue;
+      const other = l.outwardIssue ?? l.inwardIssue;
+      if (!other || !ids.has(String(other.id))) continue; // outside the scope: not a commitment here
+      seenLinks.add(String(l.id));
+      const [blocker, blocked] = l.outwardIssue ? [id, String(other.id)] : [String(other.id), id];
+      const blockerKey = l.outwardIssue ? i.key : other.key;
+      const blockedKey = l.outwardIssue ? other.key : i.key;
+      const cid = `jl:${l.id}`;
+      updates.push({
+        cid,
+        commitment: {
+          id: cid, kind: 'PRECEDENCE', subject: { from: `e:${blocker}:f`, to: `e:${blocked}:s` }, value: 0, strength: 'HARD', status: 'CONFIRMED',
+          owner: ownerObj, src: [`i:${blocker}`, `i:${blocked}`].sort().join(','), source: { type: 'jira-link', ref: `${blockerKey} blocks ${blockedKey}`, label: `${blockerKey} blocks ${blockedKey}` },
+        },
+        fingerprint: hashOf({ link: String(l.id), blocker, blocked }),
+        sourceVersion: version,
+      });
+    }
+  }
+  return { events, updates, invalid, keyToId };
+}
+
+/** Walk ADF and yield nodes. @param {any} node @param {(n:any)=>void} fn */
+function walk(node, fn) {
+  if (!node || typeof node !== 'object') return;
+  fn(node);
+  for (const c of node.content ?? []) walk(c, fn);
+}
+
+/** Plain text of an ADF document, one block per line. @param {any} adf */
+export function adfText(adf) {
+  /** @type {string[]} */
+  const blocks = [];
+  walk(adf, (n) => {
+    if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'listItem' || n.type === 'tableCell') {
+      let t = '';
+      walk(n, (m) => {
+        if (m.type === 'text') t += m.text ?? '';
+        if (m.type === 'hardBreak') t += ' ';
+      });
+      t = t.trim();
+      // every block is its own sentence (headings and cells have no full stop)
+      if (t) blocks.push(/[.!?;:]$/.test(t) ? t : `${t}.`);
+    }
+  });
+  return [...new Set(blocks)].join('\n');
+}
+
+/**
+ * Impasse commitment macros on a page.
+ * @param {{id:string, version:number, adf:any}} page @param {Map<string, string>} keyToId
+ */
+export function mapMacros(page, keyToId) {
+  /** @type {any[]} */
+  const updates = [];
+  /** @type {{ref:string, reason:string}[]} */
+  const invalid = [];
+  walk(page.adf, (n) => {
+    if (!/extension/i.test(String(n.type)) || !String(n.attrs?.extensionKey ?? '').includes(MACRO_KEY)) return;
+    const p = n.attrs?.parameters?.guestParams ?? n.attrs?.parameters?.config ?? n.attrs?.parameters ?? {};
+    const localId = String(n.attrs?.localId ?? p.localId ?? '');
+    if (!localId) return;
+    const cid = `c:${page.id}:${sha256Hex(localId).slice(0, 12)}`;
+    const ev = (/** @type {string} */ key, /** @type {string} */ point) => {
+      const id = keyToId.get(String(key ?? '').trim().toUpperCase());
+      return id ? `e:${id}:${point === 'start' ? 's' : 'f'}` : null;
+    };
+    const kind = String(p.kind ?? '').toUpperCase();
+    const to = ev(p.toKey ?? p.subjectKey, p.toPoint ?? 'finish');
+    const from = ev(p.fromKey, p.fromPoint ?? 'finish');
+    /** @type {any} */
+    let subject = null;
+    if ((kind === 'PRECEDENCE' || kind === 'MAX_GAP') && from && to) subject = { from, to };
+    if ((kind === 'DEADLINE' || kind === 'RELEASE') && to) subject = { event: to };
+    if (!subject) {
+      invalid.push({ ref: cid, reason: 'NEEDS_SUBJECT' });
+      return;
+    }
+    const tasks = [subject.from, subject.to, subject.event].filter(Boolean).map((e) => `i:${String(e).split(':')[1]}`);
+    const value = kind === 'DEADLINE' || kind === 'RELEASE' ? String(p.value ?? '') : Number(p.value);
+    const strength = String(p.strength ?? 'HARD').toUpperCase() === 'NEGOTIABLE' ? 'NEGOTIABLE' : 'HARD';
+    updates.push({
+      cid,
+      commitment: {
+        id: cid, kind, subject, value, strength,
+        flex: strength === 'NEGOTIABLE' ? Number(p.flex ?? 0) : 0,
+        cost: Number(p.cost ?? 1),
+        status: 'CONFIRMED',
+        owner: p.ownerAccountId ? { accountId: String(p.ownerAccountId) } : null,
+        src: [`p:${page.id}`, ...new Set(tasks)].sort().join(','),
+        source: { type: 'confluence-macro', ref: page.id, version: page.version, label: String(p.label ?? 'Commitment macro').slice(0, 120) },
+        label: p.label ? String(p.label).slice(0, 200) : undefined,
+      },
+      ownerId: p.ownerAccountId ? String(p.ownerAccountId) : undefined,
+      fingerprint: hashOf({ macro: p }),
+      sourceVersion: page.version,
+    });
+  });
+  return { updates, invalid };
+}
+
+/**
+ * Text readings on a page (deterministic extractor). Readings start UNCONFIRMED.
+ * @param {{id:string, version:number, adf:any, subjectKey?:string|null}} page
+ * @param {Map<string, string>} keyToId
+ */
+export function mapReadings(page, keyToId) {
+  const text = adfText(page.adf);
+  const { candidates, truncated } = extractReadings(text, { defaultSubjectKey: page.subjectKey ?? undefined });
+  /** @type {any[]} */
+  const updates = [];
+  /** @type {any[]} */
+  const attention = [];
+  for (const c of candidates) {
+    const quoteHash = sha256Hex(normalizeText(c.quote)).slice(0, 12);
+    const cid = `t:page:${page.id}:${quoteHash}:${c.kind[0]}`;
+    const flags = [...c.flags];
+    /** @type {any} */
+    let subject = null;
+    if (c.kind === 'PRECEDENCE') {
+      const anchors = c.issueKeys.filter((k) => k !== page.subjectKey);
+      const anchor = anchors.length === 1 ? keyToId.get(anchors[0]) : null;
+      const subj = page.subjectKey ? keyToId.get(page.subjectKey) : null;
+      if (anchor && subj && anchor !== subj) subject = { from: `e:${anchor}:f`, to: `e:${subj}:f` };
+    } else {
+      const keys = c.issueKeys.length ? c.issueKeys : page.subjectKey ? [page.subjectKey] : [];
+      const id = keys.length === 1 ? keyToId.get(keys[0]) : null;
+      if (id) subject = { event: c.kind === 'RELEASE' ? `e:${id}:s` : `e:${id}:f` };
+    }
+    if (!subject && !flags.includes('NEEDS_SUBJECT')) flags.push('NEEDS_SUBJECT');
+    if (!subject || c.value === null) {
+      attention.push({ cid, kind: c.kind, quote: c.quote, flags });
+      continue;
+    }
+    const tasks = [subject.from, subject.to, subject.event].filter(Boolean).map((e) => `i:${String(e).split(':')[1]}`);
+    updates.push({
+      cid,
+      commitment: {
+        id: cid, kind: c.kind, subject, value: c.value, strength: 'HARD', status: 'UNCONFIRMED',
+        owner: null,
+        src: [`p:${page.id}`, ...new Set(tasks)].sort().join(','),
+        source: { type: 'text', ref: page.id, version: page.version, quote: c.quote, label: 'Reading from page text' },
+        flags,
+      },
+      fingerprint: hashOf({ quote: normalizeText(c.quote) }),
+      contextHash: hashOf({ context: normalizeText(c.context) }),
+      sourceVersion: page.version,
+    });
+  }
+  return { updates, attention, truncated };
+}
