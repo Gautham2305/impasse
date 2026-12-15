@@ -25,8 +25,10 @@ test('entity schema fits CE limits', () => {
 });
 
 test('condition-failure classification is conservative', () => {
-  assert.equal(isConditionFailure({ code: 'CONDITIONAL_CHECK_FAILED' }), true);
-  assert.equal(isConditionFailure({ responseDetails: { status: 409 } }), true);
+  // shapes measured live in S1 (docs/evidence/s1-s9.jsonl)
+  assert.equal(isConditionFailure({ name: 'ForgeKvsError', code: 'CONDITIONAL_CHECK_FAILED', responseDetails: { status: 400 } }), true);
+  assert.equal(isConditionFailure({ name: 'ForgeKvsError', code: 'CONTENT_TOO_LARGE', responseDetails: { status: 413 } }), false);
+  assert.equal(isConditionFailure({ code: 'BAD_REQUEST', responseDetails: { status: 400 } }), false);
   assert.equal(isConditionFailure({ code: 'RATE_LIMIT_EXCEEDED', responseDetails: { status: 429 } }), false);
   assert.equal(isConditionFailure(new Error('network')), false);
 });

@@ -23,10 +23,15 @@ function toFilter(conds) {
 }
 
 /** @param {any} err */
+/**
+ * Measured live (S1, 2026-12-15, dev site): a failed transaction condition, a
+ * failed check op and a lost concurrent CAS all raise ForgeKvsError with
+ * code CONDITIONAL_CHECK_FAILED and status 400. Status 400 alone is generic,
+ * so only the exact code is a conflict; anything else propagates as an error.
+ * @param {any} err
+ */
 export function isConditionFailure(err) {
-  const code = String(err?.code ?? '');
-  const status = err?.responseDetails?.status;
-  return /CONDITION|CONFLICT|PRECONDITION|TRANSACTION_CANCEL/i.test(code) || status === 409 || status === 412;
+  return err?.code === 'CONDITIONAL_CHECK_FAILED';
 }
 
 /** @param {string} entity @param {string} attr */

@@ -1,0 +1,16 @@
+{"harness":true,"check":"start","run":"mxovzsw7","which":"all","runtime":"v24.24.0","arch":"arm64"}
+{"harness":true,"check":"S1.create_notExists","ok":true,"ms":393,"committed":true}
+{"harness":true,"check":"S1.failed_equalTo_rolls_back_whole_txn","ok":true,"ms":224,"committed":false,"error":{"name":"ForgeKvsError","code":"CONDITIONAL_CHECK_FAILED","status":400,"messageHash":"bd1ad7f77a5d","messageHead":"Request failed due to conditional check specified or optimistic locking"},"classifiedAsCondition":true,"sideWritePresent":false}
+{"harness":true,"check":"S1.notExists_on_existing_fails","ok":true,"ms":79,"committed":false,"error":{"name":"ForgeKvsError","code":"CONDITIONAL_CHECK_FAILED","status":400,"messageHash":"bd1ad7f77a5d","messageHead":"Request failed due to conditional check specified or optimistic locking"},"classifiedAsCondition":true}
+{"harness":true,"check":"S1.check_op_failure_rolls_back","ok":true,"ms":239,"committed":false,"error":{"name":"ForgeKvsError","code":"CONDITIONAL_CHECK_FAILED","status":400,"messageHash":"bd1ad7f77a5d","messageHead":"Request failed due to conditional check specified or optimistic locking"},"classifiedAsCondition":true,"sideWritePresent":false}
+{"harness":true,"check":"S1.equalTo_success_cas","ok":true,"ms":99,"committed":true,"versionAfter":2}
+{"harness":true,"check":"S1.any_attr_200KiB_in_txn","ok":true,"ms":187,"committed":true,"serializedBytes":204820,"readBackLength":204800}
+{"harness":true,"check":"S1.any_attr_230KiB_in_txn","ok":true,"ms":149,"committed":true,"serializedBytes":235540,"readBackLength":235520}
+{"harness":true,"check":"S1.any_attr_250KiB_in_txn","ok":true,"ms":39,"committed":false,"error":{"name":"ForgeKvsError","code":"CONTENT_TOO_LARGE","status":413,"messageHash":"62c2bd26ee03","messageHead":"Content for a key was 256020 characters, but should be at most 245760 characters"},"classifiedAsCondition":false,"serializedBytes":256020}
+{"harness":true,"check":"S1.concurrent_cas_20","ok":true,"ms":533,"winners":1,"losers":19,"loserShapes":["CONDITIONAL_CHECK_FAILED/400/true"]}
+{"harness":true,"check":"S1.store_adapter_cas_via_TxnConflictError","ok":true,"ms":213,"conflictErrorName":"TxnConflictError","roundTripVersion":1}
+{"harness":true,"check":"S1.index_query_visibility","ok":true,"ms":2205,"immediate":1,"after2s":1}
+{"harness":true,"check":"S9.ed25519_node_crypto","ok":true,"ms":3,"verifies":true,"tamperedVerifies":false}
+{"harness":true,"check":"S9.secret_roundtrip","ok":true,"ms":153,"equal":true,"deletedReadsAs":"undefined"}
+{"harness":true,"check":"S9.concurrent_keyring_init_5","ok":true,"ms":473,"distinctActiveKids":1,"alg":"Ed25519","verifies":true,"tamperedVerifies":false,"tamperedReason":"BAD_SIGNATURE"}
+{"harness":true,"check":"end","run":"mxovzsw7"}
