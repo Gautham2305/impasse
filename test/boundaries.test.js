@@ -35,7 +35,7 @@ test('only adapters/ and store/forge.js import @forge/api or @forge/kvs', () => 
     const rel = relative(root, f).split(sep).join('/');
     const src = readFileSync(f, 'utf8');
     if (/from\s+['"]@forge\/api['"]/.test(src) && !rel.startsWith('adapters/') && !rel.startsWith('handlers/')) offenders.push(rel);
-    if (/from\s+['"]@forge\/kvs['"]/.test(src) && rel !== 'store/forge.js') offenders.push(rel);
+    if (/from\s+['"]@forge\/kvs['"]/.test(src) && rel !== 'store/forge.js' && rel !== 'handlers/harness.js') offenders.push(rel);
   }
   assert.deepEqual(offenders, []);
 });

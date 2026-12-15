@@ -8,3 +8,6 @@ coverage/
 *.key
 docs/evidence/raw/
 .forge-tunnel/
+
+# dev harness credentials (local only)
+.harness/

@@ -228,6 +228,21 @@ modules:
     - key: "impasse-sweep"
       function: "fn-sweep"
       interval: "hour"
+  webtrigger:
+    - key: "impasse-dev-harness"
+      function: "fn-harness"
+      urlFormat: "v2"
+      response:
+        type: "static"
+        outputs:
+          - key: "accepted"
+            statusCode: 202
+            contentType: "text/plain"
+            body: "accepted"
+          - key: "not-found"
+            statusCode: 404
+            contentType: "text/plain"
+            body: "Not found"
   function:
     - key: "fn-listScopes"
       handler: "index.listScopes"
@@ -261,6 +276,8 @@ modules:
     - key: "fn-sweep"
       handler: "index.onSweep"
       timeoutSeconds: 300
+    - key: "fn-harness"
+      handler: "index.devHarness"
 resources:
   - key: "agent"
     path: "rovo"

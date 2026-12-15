@@ -9,8 +9,9 @@ import * as entry from '../src/index.js';
 test('manifest.yml matches the generator output', () => {
   const onDisk = readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8');
   const appId = onDisk.match(/^\s+id:\s*"?(ari:cloud:ecosystem::app\/[0-9a-f-]+)"?/m)?.[1];
+  const production = onDisk.split('\n')[0].includes('--production');
   const body = onDisk.split('\n').slice(1).join('\n').trim();
-  assert.equal(body, toYaml(buildManifest({ appId, ui: [] })).trim(), 'run node tools/gen-manifest.mjs');
+  assert.equal(body, toYaml(buildManifest({ appId, ui: [], harness: !production })).trim(), 'run node tools/gen-manifest.mjs');
 });
 
 test('every function handler is exported by src/index.js; every tool is exposed over MCP and to the agent', () => {
@@ -32,4 +33,12 @@ test('app.rovo metadata within documented limits; ignoreSelf only on Jira trigge
   const r = m.app.rovo;
   assert.ok(r.tag.length <= 8 && r.description.length <= 100 && r.keywords.join('').length <= 50);
   for (const t of m.modules.trigger) if (t.filter?.ignoreSelf) assert.ok(t.events.every((e) => e.startsWith('avi:jira:')));
+});
+
+test('production manifest has no web trigger and no harness function', () => {
+  const m = buildManifest({ harness: false });
+  assert.equal(m.modules.webtrigger, undefined);
+  assert.ok(!m.modules.function.some((f) => f.key === 'fn-harness'));
+  const d = buildManifest({ harness: true });
+  assert.equal(d.modules.webtrigger[0].response.type, 'static');
 });
