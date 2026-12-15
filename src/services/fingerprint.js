@@ -12,13 +12,15 @@ import { mapIssues, mapMacros, mapReadings } from '../domain/sourcemap.js';
 import { readHead } from '../store/ledger.js';
 import { applyUpdates, SYNC_BATCH_MAX } from './sync.js';
 
+export const JIRA_FIELDS = 'jira-fields';
+
 const MAX_ISSUES = 200;
 const MAX_PAGES = 20;
 
 /**
  * @param {{store:any, now:()=>number, sleep?:any, readIssues?:(ids:string[], extra:string[])=>Promise<any[]>, readPages?:(ids:string[])=>Promise<any[]>}} deps
  * @param {string[]} cids  commitments to re-check (their whole sources are re-read)
- * @param {{scope?: any}} [o]
+ * @param {{scope?: any, claim?: import('../store/jobs.js').Claim}} [o]  with a claim, every batch is fenced and the last one finishes the job
  */
 export async function refreshSources(deps, cids, o = {}) {
   const readIssues = deps.readIssues ?? asAppReadIssues;
@@ -40,13 +42,14 @@ export async function refreshSources(deps, cids, o = {}) {
   let keyToId = new Map();
   if (issueIds.size) {
     const ids = [...issueIds].slice(0, MAX_ISSUES);
-    const startFieldId = o.scope?.definition?.startFieldId ?? null;
+    const startFieldId = o.scope?.definition?.startFieldId ?? (await deps.store.get('settings', JIRA_FIELDS))?.startFieldId ?? null;
     const issues = await readIssues(ids, startFieldId ? [startFieldId] : []);
     const found = new Set(issues.map((i) => String(i.id)));
     const mapped = mapIssues(issues, { startFieldId });
     keyToId = mapped.keyToId;
     for (const u of mapped.updates) {
       if (!want.has(u.cid)) continue;
+      if (!startFieldId && u.cid.endsWith(':start')) continue; // field unknown here: never infer a deletion
       updates.push(u.absent ? { cid: u.cid, deleted: true } : { cid: u.cid, value: u.commitment.value, ownerId: u.ownerId, fingerprint: u.fingerprint, sourceVersion: u.sourceVersion });
     }
     // Issues that no longer exist (or links that disappeared) → SOURCE_DELETED.
@@ -83,8 +86,9 @@ export async function refreshSources(deps, cids, o = {}) {
   const list = [...byCid.values()];
   let changed = 0;
   for (let i = 0; i < list.length; i += SYNC_BATCH_MAX) {
-    const r = await applyUpdates(deps, list.slice(i, i + SYNC_BATCH_MAX));
+    const last = i + SYNC_BATCH_MAX >= list.length;
+    const r = await applyUpdates(deps, list.slice(i, i + SYNC_BATCH_MAX), o.claim ? { claim: o.claim, final: last } : {});
     changed += (r.result?.changed ?? []).length;
   }
-  return { checked: list.length, changed };
+  return { checked: list.length, changed, finishedJob: !!o.claim && list.length > 0 };
 }

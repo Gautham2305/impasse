@@ -8,7 +8,7 @@
  * quote context returns a reading to UNCONFIRMED, an owner change bumps rev.
  */
 import { mutate, detailOp } from '../store/ledger.js';
-import { fencedJobOp } from '../store/jobs.js';
+import { fencedJobOp, fenceCheckOp } from '../store/jobs.js';
 import { TxnConflictError } from '../store/errors.js';
 
 export const SYNC_BATCH_MAX = 17; // 25 − head − journal − fence − headroom (A5)
@@ -22,7 +22,7 @@ export const SYNC_BATCH_MAX = 17; // 25 − head − journal − fence − headr
  * New commitments are added (status from the update; readings start UNCONFIRMED).
  * @param {{store:any, now:()=>number, sleep?:(ms:number)=>Promise<void>}} deps
  * @param {SourceUpdate[]} updates
- * @param {{claim?: import('../store/jobs.js').Claim, actor?: string}} [o]
+ * @param {{claim?: import('../store/jobs.js').Claim, final?: boolean, actor?: string}} [o]  final:false → fence check only (more batches follow)
  */
 export async function applyUpdates(deps, updates, o = {}) {
   if (updates.length > SYNC_BATCH_MAX) throw new Error(`sync batch too large (${updates.length})`);
@@ -54,7 +54,10 @@ export async function applyUpdates(deps, updates, o = {}) {
           material = true;
         }
       } else {
-        if (u.value !== undefined && u.value !== d.value) {
+        // A source speaks only when its fingerprint changes: an unchanged source never
+        // overwrites a value the ledger holds (e.g. one negotiated and accepted).
+        const sourceChanged = u.fingerprint === undefined || u.fingerprint !== d.fingerprint;
+        if (sourceChanged && u.value !== undefined && u.value !== d.value) {
           next.value = u.value;
           material = true;
         }
@@ -84,8 +87,9 @@ export async function applyUpdates(deps, updates, o = {}) {
       ops.push(detailOp(next, d.rev));
       changed.push(u.cid);
     }
-    if (o.claim) ops.push(fencedJobOp(o.claim, 'SUCCEEDED', { finishedAt: deps.now() }));
-    if (changed.length === 0 && !o.claim) return { abort: { changed: [] }, journal: { type: 'SOURCE_SYNC', actor: 'app' } };
+    const finishing = !!o.claim && o.final !== false;
+    if (o.claim) ops.push(finishing ? fencedJobOp(o.claim, 'SUCCEEDED', { finishedAt: deps.now() }) : fenceCheckOp(o.claim));
+    if (changed.length === 0 && !finishing) return { abort: { changed: [] }, journal: { type: 'SOURCE_SYNC', actor: 'app' } };
     return {
       model: { events: [...events.values()], commitments: [...byId.values()] },
       ops,

@@ -25,6 +25,7 @@ test('Jira fields and links map one fact to one commitment', () => {
   assert.deepEqual(m.invalid, [{ ref: 'BAD-1:due', reason: 'INVALID_DATE' }]);
   assert.ok(m.updates.some((u) => u.cid === 'j:10107:due' && u.absent));
   assert.equal(byCid.get('j:10188:due').commitment.owner.accountId, 'acct-SALES-88');
+  assert.equal(byCid.get('jl:501').commitment.owner.accountId, 'acct-LEGAL-7', 'a link belongs to the blocked side');
   assert.equal(m.events.length, 8);
 });
 

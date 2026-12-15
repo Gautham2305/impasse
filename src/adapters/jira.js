@@ -92,3 +92,17 @@ export async function asUserDateFields() {
 export async function asAppReadIssues(ids, extraFields = []) {
   return searchByIds(api.asApp(), ids, [...ISSUE_FIELDS, ...extraFields]);
 }
+
+/** Issue keys → ids, as the user (only issues they can view resolve). @param {string[]} keys */
+export async function asUserResolveKeys(keys) {
+  const clean = keys.filter((k) => /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(k)).slice(0, 50);
+  if (!clean.length) return new Map();
+  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ jql: `key in (${clean.join(',')})`, fields: ['id'], maxResults: 50 }),
+  });
+  if (res.status === 400) return new Map(); // JQL rejects keys that do not exist or are not visible
+  const body = await json(res, 'SEARCH');
+  return new Map((body.issues ?? []).map((/** @type {any} */ i) => [String(i.key), String(i.id)]));
+}

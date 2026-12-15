@@ -28,6 +28,13 @@ export function mapIssues(issues, opts = {}) {
   /** @type {Map<string, string>} */
   const keyToId = new Map();
   const seenLinks = new Set();
+  /** @type {Map<string, any>} */
+  const ownerById = new Map();
+  for (const i of issues) {
+    const f = i.fields ?? {};
+    const acct = f.assignee?.accountId ?? f.reporter?.accountId ?? null;
+    ownerById.set(String(i.id), acct ? { accountId: acct, name: f.assignee?.displayName ?? f.reporter?.displayName ?? null, team: String(f.project?.name ?? f.project?.key ?? '') } : null);
+  }
   for (const i of issues) {
     const id = String(i.id);
     const f = i.fields ?? {};
@@ -78,8 +85,10 @@ export function mapIssues(issues, opts = {}) {
         cid,
         commitment: {
           id: cid, kind: 'PRECEDENCE', subject: { from: `e:${blocker}:f`, to: `e:${blocked}:s` }, value: 0, strength: 'HARD', status: 'CONFIRMED',
-          owner: ownerObj, src: [`i:${blocker}`, `i:${blocked}`].sort().join(','), source: { type: 'jira-link', ref: `${blockerKey} blocks ${blockedKey}`, label: `${blockerKey} blocks ${blockedKey}` },
+          // the blocked side lives with the dependency (and any overlap granted on it)
+          owner: ownerById.get(blocked) ?? null, src: [`i:${blocker}`, `i:${blocked}`].sort().join(','), source: { type: 'jira-link', ref: `${blockerKey} blocks ${blockedKey}`, label: `${blockerKey} blocks ${blockedKey}` },
         },
+        ownerId: ownerById.get(blocked)?.accountId ?? undefined,
         fingerprint: hashOf({ link: String(l.id), blocker, blocked }),
         sourceVersion: version,
       });

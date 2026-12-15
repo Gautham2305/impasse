@@ -73,3 +73,61 @@ test('issue deleted → SOURCE_DELETED; macro removed from page → SOURCE_DELET
   await refreshSources({ ...w.deps('app'), readIssues: async () => keyed, readPages: async () => [{ ...edited, status: 'trashed' }] }, [textCid], { scope });
   assert.equal((await w.store.get('commitment', textCid)).status, 'SOURCE_DELETED');
 });
+
+test('A5: a multi-batch refresh by a reclaimed worker cannot finish the job or commit later batches', async () => {
+  const { enqueue, claim } = await import('../src/store/jobs.js');
+  const w = world();
+  const ev = [];
+  const ups = [];
+  for (let n = 1; n <= 20; n++) {
+    ev.push({ id: `e:${n}:s`, kind: 'start', task: String(n), label: String(n) }, { id: `e:${n}:f`, kind: 'finish', task: String(n), label: String(n) });
+    ups.push({ cid: `j:${n}:due`, commitment: { kind: 'DEADLINE', subject: { event: `e:${n}:f` }, value: '2027-02-01', strength: 'HARD', status: 'CONFIRMED', src: `i:${n}` }, fingerprint: 'a', sourceVersion: 1 });
+  }
+  ups[0].event = ev;
+  await applyUpdates(w.deps('app'), ups.slice(0, 17));
+  await applyUpdates(w.deps('app'), ups.slice(17));
+  const now = w.clock();
+  await enqueue(w.store, { key: 'sync:all', type: 'refresh', payload: {}, now });
+  const old = await claim(w.store, 'sync:all', { now, leaseMs: 1000 });
+  let batches = 0;
+  const readIssues = async (ids) => {
+    if (++batches === 1) {
+      // lease expires and another worker reclaims before the old one commits anything
+      const fresh = await claim(w.store, 'sync:all', { now: now + 5000, leaseMs: 60000 });
+      assert.ok(fresh && fresh.fence === old.fence + 1);
+    }
+    return ids.map((id) => jiraIssue(id, `K-${id}`, { duedate: '2027-03-01' }));
+  };
+  await assert.rejects(refreshSources({ ...w.deps('app'), readIssues, readPages: async () => [] }, ups.map((u) => u.cid), { claim: old }));
+  assert.equal((await w.store.get('commitment', 'j:1:due')).value, '2027-02-01', 'expired worker wrote nothing');
+  assert.equal((await w.store.get('job', 'sync:all')).state, 'RUNNING', 'job still owned by the new worker');
+});
+
+test('an accepted (negotiated) value survives source touches that do not change the source fingerprint', async () => {
+  const w = world();
+  await seedSmall(w);
+  // Simulate an accepted negotiation: ledger value differs from what the source says, fingerprint unchanged.
+  const { mutate, detailOp } = await import('../src/store/ledger.js');
+  const { headOf } = await import('../src/services/sync.js');
+  await mutate(w.store, async (state) => {
+    const d = await w.store.get('commitment', 'j:1:due');
+    const next = { ...d, value: '2027-02-08', rev: d.rev + 1 };
+    return { model: { events: state.events, commitments: state.commitments.map((c) => (c.id === d.id ? headOf(next) : c)) }, ops: [detailOp(next, d.rev)], journal: { type: 'ACCEPT', actor: 't' } };
+  });
+  const before = await w.store.get('commitment', 'j:1:due');
+  await applyUpdates(w.deps('app'), [{ cid: 'j:1:due', value: '2027-02-01', fingerprint: before.fingerprint, sourceVersion: 99 }]);
+  assert.equal((await w.store.get('commitment', 'j:1:due')).value, '2027-02-08', 'unrelated issue edit must not undo the agreement');
+  await applyUpdates(w.deps('app'), [{ cid: 'j:1:due', value: '2027-02-15', fingerprint: 'changed', sourceVersion: 100 }]);
+  assert.equal((await w.store.get('commitment', 'j:1:due')).value, '2027-02-15', 'a real source change re-declares the value');
+});
+
+test('start dates are never marked deleted when the start-date field is unknown', async () => {
+  const w = world();
+  const ev = [{ id: 'e:1:s', kind: 'start', task: '1', label: '1' }, { id: 'e:1:f', kind: 'finish', task: '1', label: '1' }];
+  await applyUpdates(w.deps('app'), [{ cid: 'j:1:start', commitment: { kind: 'RELEASE', subject: { event: 'e:1:s' }, value: '2027-01-08', strength: 'HARD', status: 'CONFIRMED', src: 'i:1' }, fingerprint: 'x', sourceVersion: 1, event: ev }]);
+  await refreshSources({ ...w.deps('app'), readIssues: async () => [jiraIssue('1', 'PLAT-1', {})], readPages: async () => [] }, ['j:1:start']);
+  assert.equal((await w.store.get('commitment', 'j:1:start')).status, 'CONFIRMED');
+  await w.store.transact([{ op: 'set', entity: 'settings', key: 'jira-fields', value: { version: 1, startFieldId: 'customfield_10015' } }]);
+  await refreshSources({ ...w.deps('app'), readIssues: async () => [jiraIssue('1', 'PLAT-1', {})], readPages: async () => [] }, ['j:1:start']);
+  assert.equal((await w.store.get('commitment', 'j:1:start')).status, 'SOURCE_DELETED', 'with the field known, a cleared start is a deletion');
+});

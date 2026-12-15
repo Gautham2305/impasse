@@ -1,0 +1,73 @@
+// @ts-check
+/**
+ * UI resolvers (global page, issue panel, admin page, macro). Every tool is
+ * also available here under its key; UI-only functions follow.
+ */
+import Resolver from '@forge/resolver';
+import { TOOLS, runTool } from '../services/tools.js';
+import { makeDeps, accountIdOf, log } from './deps.js';
+import { ImpasseError } from '../store/errors.js';
+import { discoverPreview, createScope } from '../services/discover.js';
+import { scopeStatus } from '../services/status.js';
+import { approvalView, withdraw } from '../services/negotiation.js';
+import { sampleStatus, sampleSimulate } from '../services/sample.js';
+import { publicKeys, rotateKey } from '../services/keyring.js';
+import { asUserIsAdmin } from '../adapters/jira.js';
+import { retryDead } from '../store/jobs.js';
+import { BUDGET_KEY } from '../store/budget.js';
+
+const resolver = new Resolver();
+
+/** Wrap a UI function with the same identity and error rules as tools. */
+const ui = (/** @type {string} */ name, /** @type {(deps:any, who:string, input:any)=>Promise<any>} */ fn) =>
+  resolver.define(name, async (/** @type {any} */ req) => {
+    const who = accountIdOf(req.context);
+    if (!who) return { ok: false, code: 'UNAUTHENTICATED', summary: 'Sign in to use Impasse.' };
+    try {
+      return { ok: true, code: 'OK', data: await fn(makeDeps({ accountId: who, channel: 'ui' }), who, req.payload ?? {}) };
+    } catch (err) {
+      if (err instanceof ImpasseError) return { ok: false, code: err.code, summary: err.message };
+      log({ event: 'resolver_error', fn: name, name: /** @type {any} */ (err)?.name });
+      return { ok: false, code: 'INTERNAL', summary: 'Something went wrong. Check the current state before trying again.' };
+    }
+  });
+
+for (const t of TOOLS) {
+  resolver.define(t.key, async (/** @type {any} */ req) => {
+    const who = accountIdOf(req.context);
+    return runTool(makeDeps({ accountId: who, channel: 'ui' }), who, t.key, req.payload ?? {});
+  });
+}
+
+ui('sample-status', async () => sampleStatus());
+ui('sample-simulate', async (_d, _w, i) => sampleSimulate(i.relax ?? {}));
+ui('scope-full', async (d, who, i) => scopeStatus(d, who, String(i.scopeId ?? '')));
+ui('discover-preview', async (d, _who, i) => {
+  const p = await discoverPreview(d, i);
+  return { counts: p.counts, projects: p.projects, attention: p.attention.slice(0, 20), invalid: p.invalid.slice(0, 20) };
+});
+ui('create-scope', async (d, who, i) => createScope(d, who, i));
+ui('approval-view', async (d, who, i) => approvalView(d, who, String(i.proposalId ?? '')));
+ui('withdraw', async (d, who, i) => withdraw(d, who, String(i.proposalId ?? '')));
+
+/** Admin-only, checked as the user against Jira's ADMINISTER permission. */
+const admin = (/** @type {string} */ name, /** @type {(deps:any, who:string, input:any)=>Promise<any>} */ fn) =>
+  ui(name, async (d, who, i) => {
+    if (!(await asUserIsAdmin())) throw new ImpasseError('FORBIDDEN', 'Only Jira administrators can do this.');
+    return fn(d, who, i);
+  });
+
+admin('admin-overview', async (d) => {
+  const [keys, budget, dead] = await Promise.all([publicKeys(d.store), d.store.get('budget', BUDGET_KEY), d.store.query('job', { attr: 'state', equals: 'DEAD', limit: 50 })]);
+  const head = await d.store.get('ledger', 'head');
+  return {
+    keys,
+    llm: budget ? { capMicros: budget.capMicros, spentMicros: budget.spentMicros, reservedMicros: budget.reservedMicros, killed: !!budget.killed } : null,
+    deadJobs: dead.map((/** @type {any} */ j) => ({ key: j.key, type: j.value.type, attempt: j.value.attempt })),
+    ledger: head ? { version: head.version, bytes: Buffer.byteLength(JSON.stringify(head), 'utf8') } : null,
+  };
+});
+admin('admin-rotate-key', async (d) => rotateKey(d.store, { now: d.now() }));
+admin('admin-retry-job', async (d, _w, i) => ({ retried: await retryDead(d.store, String(i.key ?? ''), { now: d.now() }) }));
+
+export const handler = resolver.getDefinitions();

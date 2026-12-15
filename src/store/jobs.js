@@ -91,6 +91,11 @@ export function fencedJobOp(c, state, extra = {}) {
   };
 }
 
+/** Fence check without finishing the job (intermediate batches of one job). @param {Claim} c */
+export function fenceCheckOp(c) {
+  return { op: 'check', entity: 'job', key: c.key, cond: [{ attr: 'fence', op: 'equalTo', value: c.fence }, { attr: 'state', op: 'equalTo', value: 'RUNNING' }] };
+}
+
 /** Is this claim still the owner? (cheap pre-check; the commit condition is authoritative) */
 export async function stillOwner(store, /** @type {Claim} */ c) {
   const job = await store.get('job', c.key);

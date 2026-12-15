@@ -99,6 +99,12 @@ export async function createScope(deps, principal, rawDef) {
   };
   await deps.store.transact([{ op: 'set', entity: 'scope', key: id, value: scope, cond: [{ attr: 'rev', op: 'notExists' }] }]);
   await addToIndex(deps.store, id);
+  if (preview.startFieldId) {
+    // Install-wide: lets background refreshes read start dates without a scope.
+    await deps.store.transact([{ op: 'set', entity: 'settings', key: 'jira-fields', value: { version: 1, startFieldId: preview.startFieldId }, cond: [{ attr: 'version', op: 'notExists' }] }]).catch((/** @type {any} */ e) => {
+      if (!(e instanceof TxnConflictError)) throw e;
+    });
+  }
   return { scopeId: id, counts: preview.counts };
 }
 
