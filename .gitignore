@@ -1,0 +1,10 @@
+node_modules/
+static/*/dist/
+static/*/build/
+coverage/
+.env
+.env.*
+*.pem
+*.key
+docs/evidence/raw/
+.forge-tunnel/
