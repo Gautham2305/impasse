@@ -32,12 +32,16 @@ export function buildManifest({ appId, ui = [] } = {}) {
         conversationStarters: ['Can we promise Feb 3 for SALES-88?', 'Why is the Atlas launch impossible?', 'What needs my approval?'],
         actions: TOOLS.map((t) => t.key),
       }],
-      trigger: [{
-        key: 'impasse-source-events',
-        function: 'fn-events',
-        events: ['avi:jira:updated:issue', 'avi:jira:deleted:issue', 'avi:jira:created:issuelink', 'avi:jira:deleted:issuelink', 'avi:confluence:updated:page'],
-        filter: { ignoreSelf: true },
-      }],
+      trigger: [
+        {
+          key: 'impasse-jira-events',
+          function: 'fn-events',
+          events: ['avi:jira:updated:issue', 'avi:jira:deleted:issue', 'avi:jira:created:issuelink', 'avi:jira:deleted:issuelink'],
+          filter: { ignoreSelf: true },
+        },
+        // ignoreSelf is Jira-only (forge lint); the handler drops selfGenerated Confluence events itself.
+        { key: 'impasse-confluence-events', function: 'fn-events', events: ['avi:confluence:updated:page'] },
+      ],
       consumer: [{ key: 'impasse-work-consumer', queue: 'impasse-work', function: 'fn-work' }],
       scheduledTrigger: [{ key: 'impasse-sweep', function: 'fn-sweep', interval: 'hour' }],
       ...Object.fromEntries(ui.map((u) => [u.type, u.entries])),
@@ -53,6 +57,7 @@ export function buildManifest({ appId, ui = [] } = {}) {
     permissions: { scopes: ['read:jira-work', 'read:page:confluence', 'read:confluence-content.summary', 'storage:app'] },
     app: {
       ...(appId ? { id: appId } : {}),
+      rovo: { tag: 'impasse', description: 'Prove whether Jira and Confluence commitments can all hold; negotiate a way out.', keywords: ['commitments', 'feasibility', 'deadlines', 'negotiation'] },
       runtime: { name: 'nodejs24.x', memoryMB: 512, architecture: 'arm64' },
       storage: {
         entities: Object.entries(ENTITIES).map(([name, def]) => ({

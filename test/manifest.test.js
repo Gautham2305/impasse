@@ -26,3 +26,10 @@ test('every function handler is exported by src/index.js; every tool is exposed 
   assert.equal(new Set(keys).size, keys.length, 'module keys unique');
   assert.ok(!m.permissions.scopes.some((s) => s.startsWith('write:')), 'no write scopes yet');
 });
+
+test('app.rovo metadata within documented limits; ignoreSelf only on Jira triggers', () => {
+  const m = buildManifest({});
+  const r = m.app.rovo;
+  assert.ok(r.tag.length <= 8 && r.description.length <= 100 && r.keywords.join('').length <= 50);
+  for (const t of m.modules.trigger) if (t.filter?.ignoreSelf) assert.ok(t.events.every((e) => e.startsWith('avi:jira:')));
+});

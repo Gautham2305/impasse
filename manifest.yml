@@ -207,16 +207,19 @@ modules:
         - "impasse-approve"
         - "impasse-accept"
   trigger:
-    - key: "impasse-source-events"
+    - key: "impasse-jira-events"
       function: "fn-events"
       events:
         - "avi:jira:updated:issue"
         - "avi:jira:deleted:issue"
         - "avi:jira:created:issuelink"
         - "avi:jira:deleted:issuelink"
-        - "avi:confluence:updated:page"
       filter:
         ignoreSelf: true
+    - key: "impasse-confluence-events"
+      function: "fn-events"
+      events:
+        - "avi:confluence:updated:page"
   consumer:
     - key: "impasse-work-consumer"
       queue: "impasse-work"
@@ -268,6 +271,15 @@ permissions:
     - "read:confluence-content.summary"
     - "storage:app"
 app:
+  id: "ari:cloud:ecosystem::app/8047da57-dca4-4aa5-bd00-9be49f96b04b"
+  rovo:
+    tag: "impasse"
+    description: "Prove whether Jira and Confluence commitments can all hold; negotiate a way out."
+    keywords:
+      - "commitments"
+      - "feasibility"
+      - "deadlines"
+      - "negotiation"
   runtime:
     name: "nodejs24.x"
     memoryMB: 512
