@@ -1,0 +1,67 @@
+// @ts-check
+/**
+ * Receipt read paths (A2, A4). A stored receipt exists for a caller only if
+ * the caller can view ALL of its sources; ids are never capabilities.
+ * Verifying caller-supplied JSON checks integrity and math only and returns
+ * nothing stored.
+ */
+import { anchorsOf } from '../authz/oracle.js';
+import { ImpasseError } from '../store/errors.js';
+import { receiptStatus, statusLine, contentHashOf, checkMath, RECEIPT_SCHEMA } from './receipts.js';
+import { verifySignature } from './keyring.js';
+import { AUTHORITATIVE } from './view.js';
+
+const NOT_FOUND = () => new ImpasseError('NOT_FOUND', 'Receipt not found.');
+export const MAX_RECEIPT_JSON = 64 * 1024;
+
+/** @param {{store:any, oracle:any}} deps @param {string} principal @param {string} receiptId */
+export async function getReceipt(deps, principal, receiptId) {
+  if (typeof receiptId !== 'string' || !/^rcpt:[0-9A-Z]{26}$/.test(receiptId)) throw NOT_FOUND();
+  const rec = await deps.store.get('receipt', receiptId);
+  if (!rec) throw NOT_FOUND();
+  const current = new Map();
+  const anchors = new Set();
+  for (const c of rec.body.commitments) {
+    const d = await deps.store.get('commitment', c.id);
+    if (!d) throw NOT_FOUND(); // provenance unknown → cannot prove visibility
+    for (const a of anchorsOf(d.src)) anchors.add(a);
+    current.set(c.id, d);
+  }
+  if (anchors.size === 0) throw NOT_FOUND();
+  const seen = await deps.oracle.visible(principal, [...anchors]);
+  if (![...anchors].every((a) => seen.has(a))) throw NOT_FOUND();
+  const status = await receiptStatus(deps.store, rec, current);
+  return {
+    receiptId: rec.id,
+    status,
+    statusLine: statusLine(status),
+    valid: status.valid,
+    issuedAt: new Date(rec.body.issuedAt).toISOString(),
+    witness: rec.body.verdict.witness,
+    commitments: rec.body.commitments.map((/** @type {any} */ c) => ({ id: c.id, kind: c.kind, value: c.value })),
+    approvals: rec.body.approvals.map((/** @type {any} */ a) => ({ accountId: a.accountId, revision: a.revision })),
+    ...AUTHORITATIVE,
+  };
+}
+
+/** @param {{store:any}} deps @param {string} json */
+export async function verifyReceiptJson(deps, json) {
+  if (typeof json !== 'string' || Buffer.byteLength(json, 'utf8') > MAX_RECEIPT_JSON) throw new ImpasseError('INVALID_INPUT', 'Paste a receipt of up to 64 KB.');
+  /** @type {any} */
+  let r;
+  try {
+    r = JSON.parse(json);
+  } catch {
+    throw new ImpasseError('INVALID_INPUT', 'That is not valid JSON.');
+  }
+  if (!r || typeof r !== 'object' || r.body?.schema !== RECEIPT_SCHEMA) throw new ImpasseError('INVALID_INPUT', 'That is not an Impasse receipt.');
+  const hashOk = contentHashOf(r.body) === r.contentHash;
+  const sig = hashOk ? await verifySignature(deps.store, r) : { ok: false };
+  const integrity = hashOk && sig.ok ? 'VALID' : 'INVALID';
+  const math = checkMath(r.body);
+  return {
+    integrity,
+    math,
+    note: 'Checks only that this installation signed exactly this content and that its schedule satisfies its listed commitments. It says nothing about current sources or approvals.',
+  };
+}
