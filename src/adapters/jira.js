@@ -106,3 +106,13 @@ export async function asUserResolveKeys(keys) {
   const body = await json(res, 'SEARCH');
   return new Map((body.issues ?? []).map((/** @type {any} */ i) => [String(i.key), String(i.id)]));
 }
+
+/** S2 probe: HTTP status of a harmless as-user read (no data returned to callers). */
+export async function asUserProbeStatus() {
+  try {
+    const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=BROWSE_PROJECTS`, { headers: { Accept: 'application/json' } });
+    return res.status;
+  } catch (e) {
+    return `throw:${/** @type {any} */ (e)?.name ?? 'Error'}`;
+  }
+}

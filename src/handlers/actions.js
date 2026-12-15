@@ -6,6 +6,7 @@
  */
 import { runTool } from '../services/tools.js';
 import { makeDeps, accountIdOf, log } from './deps.js';
+import { asUserProbeStatus } from '../adapters/jira.js';
 
 /** @param {string} key */
 const action = (key) => async (/** @type {any} */ payload, /** @type {any} */ context) => {
@@ -15,6 +16,14 @@ const action = (key) => async (/** @type {any} */ payload, /** @type {any} */ co
   const started = Date.now();
   const out = await runTool(makeDeps({ accountId, channel }), accountId, key, input);
   log({ event: 'action', tool: key, code: out.code, ms: Date.now() - started, hasAccount: !!accountId });
+  if (process.env.IMPASSE_DEV_HARNESS === '1') {
+    // S2 evidence (development only): key NAMES and status codes, never values.
+    log({
+      event: 's2_probe', tool: key, channel, hasAccount: !!accountId,
+      contextKeys: Object.keys(context ?? {}).sort(), principalKeys: Object.keys(context?.principal ?? {}).sort(),
+      payloadContextKeys: Object.keys(payload?.context ?? {}).sort(), asUserStatus: await asUserProbeStatus(),
+    });
+  }
   return out;
 };
 
