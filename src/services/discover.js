@@ -1,0 +1,118 @@
+// @ts-check
+/**
+ * Discovery (blueprint §3, §2.2). Runs AS THE USER: a new scope contains only
+ * what its creator can see. The result is recorded through source sync.
+ */
+import { ulid } from '../domain/ids.js';
+import { mapIssues, mapMacros, mapReadings } from '../domain/sourcemap.js';
+import { ImpasseError, TxnConflictError } from '../store/errors.js';
+import { applyUpdates, SYNC_BATCH_MAX } from './sync.js';
+
+export const SCOPE_INDEX = 'scope-index';
+const MAX_PAGES = 20;
+
+/**
+ * @typedef {{name:string, jql:string, pages?:{pageId:string, subjectKey?:string|null}[]}} ScopeDef
+ * @typedef {{asUserSearch:(jql:string, extra:string[])=>Promise<any[]>, asUserDateFields:()=>Promise<{id:string,name:string}[]>}} JiraPort
+ * @typedef {{asUserReadPages:(ids:string[])=>Promise<any[]>}} ConfluencePort
+ */
+
+/** @param {any} def */
+export function validateDef(def) {
+  if (!def || typeof def !== 'object') throw new ImpasseError('INVALID_INPUT', 'Describe the scope.');
+  const name = String(def.name ?? '').trim();
+  if (!name || name.length > 80) throw new ImpasseError('INVALID_INPUT', 'Give the scope a name of up to 80 characters.');
+  const jql = String(def.jql ?? '').trim();
+  if (!jql || jql.length > 2000) throw new ImpasseError('INVALID_INPUT', 'Enter a JQL query of up to 2,000 characters.');
+  const pages = Array.isArray(def.pages) ? def.pages : [];
+  if (pages.length > MAX_PAGES) throw new ImpasseError('INVALID_INPUT', `A scope can include at most ${MAX_PAGES} pages.`);
+  for (const p of pages) if (!/^\d{1,20}$/.test(String(p?.pageId ?? ''))) throw new ImpasseError('INVALID_INPUT', 'Page ids are numbers.');
+  return { name, jql, pages: pages.map((/** @type {any} */ p) => ({ pageId: String(p.pageId), subjectKey: p.subjectKey ? String(p.subjectKey).toUpperCase() : null })) };
+}
+
+/**
+ * Preview: what would be recorded. Nothing is written.
+ * @param {{jira:JiraPort, confluence:ConfluencePort}} deps @param {ScopeDef} rawDef
+ */
+export async function discoverPreview(deps, rawDef) {
+  const def = validateDef(rawDef);
+  const fields = await deps.jira.asUserDateFields().catch(() => []);
+  const startFieldId = fields.find((f) => /^start date$/i.test(f.name))?.id ?? null;
+  const issues = await deps.jira.asUserSearch(def.jql, startFieldId ? [startFieldId] : []);
+  const mapped = mapIssues(issues, { startFieldId });
+  const pages = def.pages.length ? await deps.confluence.asUserReadPages(def.pages.map((p) => p.pageId)) : [];
+  const updates = mapped.updates.filter((u) => !u.absent);
+  const invalid = [...mapped.invalid];
+  /** @type {any[]} */
+  const attention = [];
+  for (const page of pages) {
+    const subjectKey = def.pages.find((p) => p.pageId === page.id)?.subjectKey ?? null;
+    const macros = mapMacros(page, mapped.keyToId);
+    const readings = mapReadings({ ...page, subjectKey }, mapped.keyToId);
+    updates.push(...macros.updates, ...readings.updates);
+    invalid.push(...macros.invalid);
+    attention.push(...readings.attention.map((a) => ({ ...a, pageId: page.id })));
+  }
+  const projects = [...new Set(issues.map((i) => String(i.fields?.project?.key ?? '')).filter(Boolean))].sort();
+  return {
+    def,
+    startFieldId,
+    events: mapped.events,
+    updates,
+    invalid,
+    attention,
+    projects,
+    counts: {
+      issues: issues.length,
+      commitments: updates.length,
+      needConfirmation: updates.filter((u) => u.commitment.status === 'UNCONFIRMED').length + attention.length,
+      couldNotRead: invalid.length,
+    },
+  };
+}
+
+/**
+ * Create a scope from a definition: discovery as the user, then source sync.
+ * @param {{store:any, now:()=>number, sleep?:any, jira:JiraPort, confluence:ConfluencePort}} deps
+ * @param {string} principal @param {ScopeDef} rawDef
+ */
+export async function createScope(deps, principal, rawDef) {
+  const preview = await discoverPreview(deps, rawDef);
+  if (preview.counts.issues === 0) throw new ImpasseError('INVALID_INPUT', 'That query found no issues you can view.');
+  const updates = preview.updates.map((u, i) => ({ ...u, event: i === 0 ? preview.events : [] }));
+  if (updates.length === 0) updates.push({ cid: '__events_only__', event: preview.events });
+  for (let i = 0; i < updates.length; i += SYNC_BATCH_MAX) {
+    await applyUpdates(deps, updates.slice(i, i + SYNC_BATCH_MAX).filter((u) => u.cid !== '__events_only__' || u.event.length), { actor: principal });
+  }
+  const id = `scope:${ulid(deps.now())}`;
+  const scope = {
+    id,
+    rev: 1,
+    ownerId: principal,
+    name: preview.def.name,
+    definition: { jql: preview.def.jql, pages: preview.def.pages, projects: preview.projects, startFieldId: preview.startFieldId },
+    members: preview.updates.map((u) => u.cid).sort(),
+    attention: preview.attention.slice(0, 50),
+    invalid: preview.invalid.slice(0, 50),
+    createdAt: deps.now(),
+    lastReceiptHash: null,
+  };
+  await deps.store.transact([{ op: 'set', entity: 'scope', key: id, value: scope, cond: [{ attr: 'rev', op: 'notExists' }] }]);
+  await addToIndex(deps.store, id);
+  return { scopeId: id, counts: preview.counts };
+}
+
+/** @param {any} store @param {string} id */
+export async function addToIndex(store, id) {
+  for (let i = 0; i < 8; i++) {
+    const cur = await store.get('settings', SCOPE_INDEX);
+    const ids = [...new Set([...(cur?.ids ?? []), id])].sort();
+    try {
+      await store.transact([{ op: 'set', entity: 'settings', key: SCOPE_INDEX, value: { version: (cur?.version ?? 0) + 1, ids }, cond: cur ? [{ attr: 'version', op: 'equalTo', value: cur.version }] : [{ attr: 'version', op: 'notExists' }] }]);
+      return;
+    } catch (err) {
+      if (!(err instanceof TxnConflictError)) throw err;
+    }
+  }
+  throw new ImpasseError('BUSY_RETRY', 'Busy; try again.');
+}

@@ -94,3 +94,18 @@ export function acceptCheck(modelAfter, touchedEventIds) {
   const intrinsicInfeasible = findNegativeCycle(sub.nodes, intrinsicEdges(sub.edges)) !== null;
   return { ok: false, reason: intrinsicInfeasible ? 'IMPOSSIBLE' : 'OUT_OF_RANGE', components, graph: sub, verdict };
 }
+
+/**
+ * Commitments in the z-free components that contain any of these events
+ * (the "affected components" whose sources accept re-reads, §5.5 step 2).
+ * @param {{events:any[], commitments:any[]}} model @param {Iterable<string>} eventIds
+ * @returns {string[]}
+ */
+export function cidsInComponentsOf(model, eventIds) {
+  const g = compile(model);
+  const { compOf } = componentIndex(g);
+  const comps = new Set([...eventIds].map((e) => compOf.get(e)).filter(Boolean));
+  const out = new Set();
+  for (const e of g.edges) if (e.cid && (comps.has(compOf.get(e.from)) || comps.has(compOf.get(e.to)))) out.add(e.cid);
+  return [...out].sort();
+}

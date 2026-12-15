@@ -19,7 +19,7 @@ import { ulid, touchedEvents } from '../domain/ids.js';
 import { hashOf, shortCode } from '../domain/canonical.js';
 import { compile } from '../domain/compile.js';
 import { validateCommitment, InvalidCommitmentError } from '../domain/model.js';
-import { acceptCheck } from '../domain/components.js';
+import { acceptCheck, cidsInComponentsOf } from '../domain/components.js';
 import { analyze, schedule } from '../domain/solver.js';
 import { summarize } from '../domain/explain.js';
 import { formatDate } from '../domain/dates.js';
@@ -376,7 +376,13 @@ export async function accept(deps, principal, input) {
     return { ok: false, code: 'NEEDS_APPROVAL', state: p0.state, summary: 'Waiting for approvals.' };
   }
   // §5.5 step 2: re-read sources of the commitments involved (may bump the head).
-  if (deps.refreshSources) await deps.refreshSources(p0.changes.filter((/** @type {any} */ c) => c.op === 'edit').map((/** @type {any} */ c) => c.cid));
+  // Every commitment in the affected components is re-read, not only the edited ones.
+  if (deps.refreshSources) {
+    const head0 = await readHead(deps.store);
+    const byId = new Map(head0.commitments.map((c) => [c.id, c]));
+    const touched = p0.changes.flatMap((/** @type {any} */ c) => (c.op === 'add' ? touchedEvents(c.commitment) : byId.has(c.cid) ? touchedEvents(byId.get(c.cid)) : []));
+    await deps.refreshSources(cidsInComponentsOf(head0, touched));
+  }
 
   const out = await mutate(
     deps.store,
