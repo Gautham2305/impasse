@@ -1,0 +1,108 @@
+// @ts-check
+/**
+ * Source sync: records observed reality in the ledger (blueprint §5.6, §9.2, A6.5).
+ * No approval needed; may make components infeasible (receipts then go BROKEN).
+ *
+ * Each update names a commitment and its newly observed state. Commitments are
+ * never removed from the head: deleted sources become SOURCE_DELETED, a changed
+ * quote context returns a reading to UNCONFIRMED, an owner change bumps rev.
+ */
+import { mutate, detailOp } from '../store/ledger.js';
+import { fencedJobOp } from '../store/jobs.js';
+import { TxnConflictError } from '../store/errors.js';
+
+export const SYNC_BATCH_MAX = 17; // 25 − head − journal − fence − headroom (A5)
+
+/**
+ * @typedef {{cid:string, commitment?:any, event?:any[], deleted?:boolean, value?:any, ownerId?:string|null, fingerprint?:string, contextHash?:string, sourceVersion?:number|string}} SourceUpdate
+ */
+
+/**
+ * Apply up to SYNC_BATCH_MAX observed updates in one ledger transaction.
+ * New commitments are added (status from the update; readings start UNCONFIRMED).
+ * @param {{store:any, now:()=>number, sleep?:(ms:number)=>Promise<void>}} deps
+ * @param {SourceUpdate[]} updates
+ * @param {{claim?: import('../store/jobs.js').Claim, actor?: string}} [o]
+ */
+export async function applyUpdates(deps, updates, o = {}) {
+  if (updates.length > SYNC_BATCH_MAX) throw new Error(`sync batch too large (${updates.length})`);
+  return mutate(deps.store, async (state) => {
+    const byId = new Map(state.commitments.map((c) => [c.id, c]));
+    const events = new Map(state.events.map((e) => [e.id, e]));
+    const ops = [];
+    const changed = [];
+    for (const u of updates) {
+      for (const ev of u.event ?? []) if (!events.has(ev.id)) events.set(ev.id, ev);
+      const cur = byId.get(u.cid);
+      if (!cur) {
+        if (!u.commitment || u.deleted) continue;
+        const d = { ...u.commitment, id: u.cid, rev: 1, fingerprint: u.fingerprint ?? null, contextHash: u.contextHash ?? null, sourceVersion: u.sourceVersion ?? null, observedAt: deps.now() };
+        byId.set(u.cid, headOf(d));
+        ops.push(detailOp(d, null));
+        changed.push(u.cid);
+        continue;
+      }
+      const d = await deps.store.get('commitment', u.cid);
+      if (!d || d.rev !== cur.rev) throw new TxnConflictError('detail moved during sync');
+      // Older-or-equal source versions are no-ops (events are hints; ordering by version).
+      if (u.sourceVersion !== undefined && d.sourceVersion !== null && d.sourceVersion !== undefined && compareVersion(u.sourceVersion, d.sourceVersion) <= 0) continue;
+      const next = { ...d };
+      let material = false;
+      if (u.deleted) {
+        if (d.status !== 'SOURCE_DELETED') {
+          next.status = 'SOURCE_DELETED';
+          material = true;
+        }
+      } else {
+        if (u.value !== undefined && u.value !== d.value) {
+          next.value = u.value;
+          material = true;
+        }
+        if (u.fingerprint !== undefined && u.fingerprint !== d.fingerprint) {
+          next.fingerprint = u.fingerprint;
+          material = true;
+        }
+        if (u.ownerId !== undefined && u.ownerId !== (d.owner?.accountId ?? null)) {
+          next.owner = { ...(d.owner ?? {}), accountId: u.ownerId };
+          material = true;
+        }
+        if (u.contextHash !== undefined && u.contextHash !== d.contextHash) {
+          next.contextHash = u.contextHash;
+          if (d.source?.type === 'text' && d.status === 'CONFIRMED') next.status = 'UNCONFIRMED';
+          material = true;
+        }
+        if (d.status === 'SOURCE_DELETED') {
+          next.status = d.source?.type === 'text' ? 'UNCONFIRMED' : 'CONFIRMED';
+          material = true;
+        }
+      }
+      if (u.sourceVersion !== undefined) next.sourceVersion = u.sourceVersion;
+      if (!material) continue;
+      next.rev = d.rev + 1;
+      next.observedAt = deps.now();
+      byId.set(u.cid, headOf(next));
+      ops.push(detailOp(next, d.rev));
+      changed.push(u.cid);
+    }
+    if (o.claim) ops.push(fencedJobOp(o.claim, 'SUCCEEDED', { finishedAt: deps.now() }));
+    if (changed.length === 0 && !o.claim) return { abort: { changed: [] }, journal: { type: 'SOURCE_SYNC', actor: 'app' } };
+    return {
+      model: { events: [...events.values()], commitments: [...byId.values()] },
+      ops,
+      journal: { type: 'SOURCE_SYNC', actor: o.actor ?? 'app', summary: `${changed.length} commitment${changed.length === 1 ? '' : 's'} updated from sources` },
+      result: { changed },
+    };
+  }, { sleep: deps.sleep });
+}
+
+/** @param {number|string} a @param {number|string} b */
+function compareVersion(a, b) {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
+}
+
+/** Head projection of a detail record. @param {any} d */
+export function headOf(d) {
+  const { owner, source, label, fingerprint, contextHash, sourceVersion, observedAt, quote, reading, ...rest } = d;
+  return { ...rest, src: d.src ?? null };
+}

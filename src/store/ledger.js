@@ -155,7 +155,16 @@ export async function mutate(store, build, opts = {}) {
   const random = opts.random ?? Math.random;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const state = await readHead(store);
-    const plan = await build(state, attempt);
+    /** @type {Plan} */
+    let plan;
+    try {
+      plan = await build(state, attempt);
+    } catch (err) {
+      // a builder that saw an inconsistent read asks for a fresh attempt
+      if (!(err instanceof TxnConflictError) || attempt === retries) throw err;
+      await sleep(50 + Math.floor(random() * 350));
+      continue;
+    }
     if (plan.abort !== undefined) return { committed: false, version: state.version, result: plan.abort };
     const model = plan.model ?? { events: state.events, commitments: state.commitments };
     const encoded = encodeModel(model);

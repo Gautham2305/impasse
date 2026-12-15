@@ -69,6 +69,8 @@ export function createMemoryStore() {
   const data = new Map();
   const k = (/** @type {string} */ entity, /** @type {string} */ key) => `${entity}\u0000${key}`;
   const stats = { transactions: 0, conflicts: 0, gets: 0 };
+  /** @type {Map<string, string>} */
+  const secrets = new Map();
   /** @type {{beforeTransact?: (ops: TxnOp[]) => Promise<void>|void}} */
   const hooks = {};
 
@@ -139,6 +141,22 @@ export function createMemoryStore() {
       }
       return out;
     },
+    /** kvs.setSecret / getSecret / deleteSecret equivalents. @param {string} key @param {string} value */
+    async setSecret(key, value) {
+      await Promise.resolve();
+      secrets.set(key, value);
+    },
+    /** @param {string} key */
+    async getSecret(key) {
+      await Promise.resolve();
+      return secrets.get(key);
+    },
+    /** @param {string} key */
+    async deleteSecret(key) {
+      await Promise.resolve();
+      secrets.delete(key);
+    },
+    secretKeys: () => [...secrets.keys()],
     /** Raw dump for invariant checks in tests. @param {string} entity */
     dump(entity) {
       const prefix = `${entity}\u0000`;
