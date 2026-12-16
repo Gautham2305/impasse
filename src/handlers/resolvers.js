@@ -16,6 +16,7 @@ import { relaxedValue } from '../domain/compile.js';
 import { readHead } from '../store/ledger.js';
 import { visibleModel } from '../services/view.js';
 import { sampleStatus, sampleSimulate } from '../services/sample.js';
+import { macroStatus, issueCommitments } from '../services/surfaces.js';
 import { publicKeys, rotateKey } from '../services/keyring.js';
 import { asUserIsAdmin } from '../adapters/jira.js';
 import { retryDead } from '../store/jobs.js';
@@ -24,12 +25,12 @@ import { BUDGET_KEY } from '../store/budget.js';
 const resolver = new Resolver();
 
 /** Wrap a UI function with the same identity and error rules as tools. */
-const ui = (/** @type {string} */ name, /** @type {(deps:any, who:string, input:any)=>Promise<any>} */ fn) =>
+const ui = (/** @type {string} */ name, /** @type {(deps:any, who:string, input:any, ctx:any)=>Promise<any>} */ fn) =>
   resolver.define(name, async (/** @type {any} */ req) => {
     const who = accountIdOf(req.context);
     if (!who) return { ok: false, code: 'UNAUTHENTICATED', summary: 'Sign in to use Impasse.' };
     try {
-      return { ok: true, code: 'OK', data: await fn(makeDeps({ accountId: who, channel: 'ui' }), who, req.payload ?? {}) };
+      return { ok: true, code: 'OK', data: await fn(makeDeps({ accountId: who, channel: 'ui' }), who, req.payload ?? {}, req.context ?? {}) };
     } catch (err) {
       if (err instanceof ImpasseError) return { ok: false, code: err.code, summary: err.message };
       log({ event: 'resolver_error', fn: name, name: /** @type {any} */ (err)?.name });
@@ -68,6 +69,9 @@ ui('propose-relax', async (d, who, i) => {
   });
   return propose(d, who, { scopeId: String(i.scopeId ?? '') || undefined, changes, assumptions: [], idempotencyKey: typeof i.idempotencyKey === 'string' ? i.idempotencyKey.slice(0, 80) : undefined });
 });
+// Location comes from the product context, never from the payload.
+ui('macro-status', async (d, who, _i, ctx) => macroStatus(d, who, { pageId: String(ctx.extension?.content?.id ?? ''), localId: String(ctx.localId ?? '') }));
+ui('issue-commitments', async (d, who, _i, ctx) => issueCommitments(d, who, String(ctx.extension?.issue?.id ?? '')));
 ui('approval-view', async (d, who, i) => approvalView(d, who, String(i.proposalId ?? '')));
 ui('withdraw', async (d, who, i) => withdraw(d, who, String(i.proposalId ?? '')));
 

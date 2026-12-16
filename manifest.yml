@@ -252,6 +252,31 @@ modules:
       resolver:
         function: "fn-resolver"
       title: "Impasse"
+  jira:issuePanel:
+    - key: "impasse-issue-panel"
+      resource: "issue-panel"
+      render: "native"
+      resolver:
+        function: "fn-resolver"
+      title: "Commitments"
+      icon: "resource:main;mark.svg"
+  jira:adminPage:
+    - key: "impasse-admin"
+      resource: "admin"
+      render: "native"
+      resolver:
+        function: "fn-resolver"
+      title: "Impasse"
+  macro:
+    - key: "impasse-commitment"
+      resource: "macro"
+      render: "native"
+      resolver:
+        function: "fn-resolver"
+      title: "Impasse commitment"
+      description: "State a commitment so Impasse can check it against everyone else's."
+      category: "data-and-charts"
+      config: true
   function:
     - key: "fn-listScopes"
       handler: "index.listScopes"
@@ -295,6 +320,12 @@ resources:
     path: "rovo"
   - key: "main"
     path: "static/app/dist"
+  - key: "issue-panel"
+    path: "src/frontend/issue-panel.jsx"
+  - key: "admin"
+    path: "src/frontend/admin.jsx"
+  - key: "macro"
+    path: "src/frontend/macro.jsx"
 permissions:
   scopes:
     - "read:jira-work"

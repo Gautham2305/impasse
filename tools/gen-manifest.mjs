@@ -54,6 +54,10 @@ export function buildManifest({ appId, harness = false } = {}) {
       }] } : {}),
       // Main page: Custom UI, static CSS + design tokens only (no unsafe-inline; S5).
       'jira:globalPage': [{ key: 'impasse-home', resource: 'main', resolver: { function: 'fn-resolver' }, title: 'Impasse' }],
+      // Small surfaces: UI Kit (native components).
+      'jira:issuePanel': [{ key: 'impasse-issue-panel', resource: 'issue-panel', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Commitments', icon: 'resource:main;mark.svg' }],
+      'jira:adminPage': [{ key: 'impasse-admin', resource: 'admin', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Impasse' }],
+      macro: [{ key: 'impasse-commitment', resource: 'macro', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Impasse commitment', description: 'State a commitment so Impasse can check it against everyone else\'s.', category: 'data-and-charts', config: true }],
       function: [
         ...Object.values(HANDLER).map((h) => fn(`fn-${h}`, h)),
         fn('fn-resolver', 'resolver'),
@@ -63,7 +67,13 @@ export function buildManifest({ appId, harness = false } = {}) {
         ...(harness ? [fn('fn-harness', 'devHarness'), fn('fn-harness-work', 'devHarnessWork', { timeoutSeconds: 300 })] : []),
       ],
     },
-    resources: [{ key: 'agent', path: 'rovo' }, { key: 'main', path: 'static/app/dist' }],
+    resources: [
+      { key: 'agent', path: 'rovo' },
+      { key: 'main', path: 'static/app/dist' },
+      { key: 'issue-panel', path: 'src/frontend/issue-panel.jsx' },
+      { key: 'admin', path: 'src/frontend/admin.jsx' },
+      { key: 'macro', path: 'src/frontend/macro.jsx' },
+    ],
     permissions: { scopes: ['read:jira-work', 'read:page:confluence', 'read:confluence-content.summary', 'storage:app'] },
     app: {
       ...(appId ? { id: appId } : {}),
