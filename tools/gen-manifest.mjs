@@ -48,7 +48,7 @@ export function buildManifest({ appId, harness = false, confluenceTestData = fal
           filter: { ignoreSelf: true },
         },
         // ignoreSelf is Jira-only (forge lint); the handler drops selfGenerated Confluence events itself.
-        { key: 'impasse-confluence-events', function: 'fn-events', events: ['avi:confluence:updated:page', 'avi:confluence:trashed:page', 'avi:confluence:deleted:page'] },
+        { key: 'impasse-confluence-events', function: 'fn-events', events: ['avi:confluence:updated:page'] },
       ],
       consumer: [
         { key: 'impasse-work-consumer', queue: 'impasse-work', function: 'fn-work' },

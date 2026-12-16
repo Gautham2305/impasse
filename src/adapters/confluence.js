@@ -26,7 +26,7 @@ export async function asUserVisiblePages(ids) {
 
 /** @param {any} requester @param {string} id */
 async function readPage(requester, id) {
-  const res = await requester.requestConfluence(route`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format`, { headers: { Accept: 'application/json' } });
+  const res = await requester.requestConfluence(route`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format&status=current&status=archived&status=trashed`, { headers: { Accept: 'application/json' } });
   const p = await json(res, 'PAGE');
   let adf = null;
   try {

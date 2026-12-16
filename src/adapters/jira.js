@@ -100,7 +100,8 @@ export async function asUserResolveKeys(keys) {
   const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify({ jql: `key in (${clean.join(',')})`, fields: ['id'], maxResults: 50 }),
+    // Ask for a real field: an id-only search returns no `key` to match on.
+    body: JSON.stringify({ jql: `key in (${clean.join(',')})`, fields: ['summary'], maxResults: 50 }),
   });
   if (res.status === 400) return new Map(); // JQL rejects keys that do not exist or are not visible
   const body = await json(res, 'SEARCH');

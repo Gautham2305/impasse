@@ -31,6 +31,7 @@ import { liveCommentCheck } from '../services/notify.js';
 import { searchDiagnosis, l13Journey, l16Prepare, l16Verify, l5Race, l7Writeback, l11Fallback } from './harness-live.js';
 import { overlapChecks, performanceChecks } from './harness-scenarios.js';
 import { inventory } from './harness-inventory.js';
+import { refreshSources } from '../services/fingerprint.js';
 
 const out = (/** @type {Record<string, unknown>} */ o) => console.log(JSON.stringify({ harness: true, ...o }));
 
@@ -296,6 +297,22 @@ export async function devHarnessWork(/** @type {any} */ event, /** @type {any} *
     for (const r of i.receipts) out({ check: 'inventory_receipt', run, ...r });
     out({ check: 'inventory_end', run, installProduct });
   }
+  // Re-read every source of an earlier live run's ledger: what is unreadable now, and did anything leave force?
+  if (which === 'disc' && /^[a-z0-9]{6,40}$/.test(String(event?.body?.ns ?? ''))) {
+    await timed('live_source_availability', async () => {
+      const store = createForgeStore({ ns: event.body.ns });
+      const before = await readHead(store);
+      const r = await refreshSources({ store, now: () => Date.now(), sleep: (ms) => new Promise((res) => setTimeout(res, ms)) }, before.commitments.map((c) => c.id));
+      const after = await readHead(store);
+      const onPage = (/** @type {any} */ c) => (c.src ?? '').split(',').some((a) => a.startsWith('p:'));
+      const gone = (/** @type {any} */ h) => h.commitments.filter((c) => c.status === 'SOURCE_DELETED').length;
+      return {
+        run, commitments: after.commitments.length, onPage: after.commitments.filter(onPage).length,
+        unavailable: r.unavailable.length, unavailableOnPage: after.commitments.filter((c) => onPage(c) && r.unavailable.includes(c.id)).length,
+        sourceDeletedBefore: gone(before), sourceDeletedAfter: gone(after),
+      };
+    });
+  }
   if (which === 'l1') await l1(run);
   if (which === 'l1x-prep') await l1x('prep', run, 0);
   if (which === 'rec') await timed('live_recovery', () => recoveryChecks(makeStore(`rec${run}`), { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }));
@@ -348,7 +365,7 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
-  if (['inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
+  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns') } });
   if (which === 'l16v') {
     const proposalId = /^prop:[0-9A-Z]{26}$/.test(q('prop')) ? q('prop') : '';
     const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';
