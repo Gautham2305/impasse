@@ -64,7 +64,7 @@ export async function scopeStatus(deps, principal, scopeId) {
     verdict: summary,
     options,
     canvas: canvasData(g, v),
-    model: clientModel(vm.model),
+    model: clientModel(vm.model, principal),
     attention: await visibleAttention(deps.oracle, principal, scope.attention ?? []),
     ...CALLER_VISIBLE,
   };
@@ -72,15 +72,17 @@ export async function scopeStatus(deps, principal, scopeId) {
 
 /**
  * The caller-visible model for in-browser what-if solving (rule D0: visible
- * commitments only; source anchors and account ids are not sent).
- * @param {{events:any[], commitments:any[]}} m
+ * commitments only; source anchors and account ids are not sent). `mine` marks the
+ * commitments the caller owns, so the page offers owner actions only on those; the
+ * services check ownership again on every action.
+ * @param {{events:any[], commitments:any[]}} m @param {string} [principal]
  */
-export function clientModel(m) {
+export function clientModel(m, principal) {
   return {
     events: m.events.map((e) => ({ id: e.id, label: e.label, kind: e.kind, task: e.task ?? null, lane: e.lane ?? null })),
     commitments: m.commitments.map((c) => ({
       id: c.id, kind: c.kind, subject: c.subject, value: c.value, strength: c.strength, flex: c.flex, cost: c.cost, status: c.status, promise: c.promise,
-      label: c.label, owner: c.owner ? { name: c.owner.name ?? null, team: c.owner.team ?? null } : null,
+      label: c.label, mine: !!principal && c.owner?.accountId === principal, owner: c.owner ? { name: c.owner.name ?? null, team: c.owner.team ?? null } : null,
       source: c.source ? { type: c.source.type, ref: c.source.ref, label: c.source.label } : null,
     })),
   };

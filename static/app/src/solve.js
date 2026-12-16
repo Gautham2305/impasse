@@ -30,3 +30,9 @@ export function leversOf(g) {
     .map((e) => ({ cid: e.cid, flex: e.flex, cost: e.cost ?? 1, kind: e.kind, text: statement(g, e), source: g.commitments.get(e.cid)?.source?.label ?? null }))
     .sort((a, b) => (a.text < b.text ? -1 : 1));
 }
+
+/** Plain-language statement of one commitment, falling back to its label. @param {any} g @param {any} c */
+export function describeCommitment(g, c) {
+  const e = g.edges.find((x) => x.cid === c.id);
+  return e ? statement(g, e) : c.label ?? c.source?.label ?? c.id;
+}

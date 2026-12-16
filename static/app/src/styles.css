@@ -209,3 +209,13 @@ strong { font-weight: 600; }
 .dims { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0 0 var(--ds-space-200, 16px); }
 .export { width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ds-text, #172b4d); background: var(--ds-background-input, #fff); border: 1px solid var(--ds-border-input, #8590a2); border-radius: 3px; padding: 8px; resize: vertical; }
 details.panel > summary { cursor: pointer; font-weight: 600; }
+
+/* Owner actions */
+.owned { list-style: none; padding: 0; margin: 0; }
+.owned li { padding: var(--ds-space-150, 12px) 0; border-top: 1px solid var(--ds-border, #091e4224); }
+.owned li:first-child { border-top: 0; }
+.owned blockquote { margin: 4px 0; padding-left: var(--ds-space-100, 8px); border-left: 2px solid var(--ds-border, #091e4224); }
+.owner-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ds-space-150, 12px); margin-top: var(--ds-space-100, 8px); }
+.owner-lever { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ds-space-100, 8px); }
+.owner-lever label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.owner-lever input { width: 8em; }

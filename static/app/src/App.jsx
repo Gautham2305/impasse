@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call } from './api.js';
-import { compileModel, solve, leversOf } from './solve.js';
+import { compileModel, solve, leversOf, describeCommitment } from './solve.js';
+import OwnerPanel from './Owner.jsx';
 import Canvas from './Canvas.jsx';
 
 /* ---------- small pieces ---------- */
@@ -186,6 +187,14 @@ function ScopeView({ id, sample, onBack }) {
   const moved = Object.values(relax).some((d) => d > 0);
   const live = useMemo(() => (g && moved ? solve(g, relax) : null), [g, relax, moved]);
   const showSkeleton = useDelayed(state.loading);
+  // After an owner action the recorded network changed: drop the what-if and re-read.
+  const reload = useCallback(async () => {
+    const r = await call('scope-full', { scopeId: id });
+    setRelax({});
+    setProposal(null);
+    idem.current = `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    setState(r.ok ? { data: r.data } : { error: r });
+  }, [id]);
 
   if (state.error) {
     return (
@@ -217,6 +226,8 @@ function ScopeView({ id, sample, onBack }) {
       {moved && <p className="whatif">What-if. Nothing is recorded until you propose it.{live && <span className="subtle"> Re-solved in {live.ms.toFixed(1)} ms.</span>}</p>}
 
       <Canvas canvas={canvas} proof={proof} active={active} onActive={setActive} />
+
+      {!sample && !moved && <OwnerPanel commitments={base.model.commitments} attention={base.attention} describe={(c) => describeCommitment(g, c)} onChanged={reload} />}
 
       <div className="columns">
         <div>
