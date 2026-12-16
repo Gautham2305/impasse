@@ -284,6 +284,7 @@ modules:
       timeoutSeconds: 300
     - key: "fn-harness"
       handler: "index.devHarness"
+      timeoutSeconds: 300
 resources:
   - key: "agent"
     path: "rovo"

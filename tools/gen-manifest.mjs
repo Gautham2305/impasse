@@ -57,7 +57,7 @@ export function buildManifest({ appId, harness = false } = {}) {
         fn('fn-events', 'onProductEvent'),
         fn('fn-work', 'onWork', { timeoutSeconds: 300 }),
         fn('fn-sweep', 'onSweep', { timeoutSeconds: 300 }),
-        ...(harness ? [fn('fn-harness', 'devHarness')] : []),
+        ...(harness ? [fn('fn-harness', 'devHarness', { timeoutSeconds: 300 })] : []),
       ],
     },
     resources: [{ key: 'agent', path: 'rovo' }, { key: 'main', path: 'static/app/dist' }],

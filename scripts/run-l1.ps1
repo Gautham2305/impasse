@@ -9,17 +9,17 @@ $url = (Get-Content -Raw .harness\url).Trim()
 $h = @{ 'x-impasse-harness' = $key }
 $run = 'x' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
 Write-Output "run $run"
-$r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$url`?spike=l1&run=s$run" -Headers $h -TimeoutSec 120
+$r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$url`?spike=l1&run=s$run" -Headers $h -TimeoutSec 320
 Write-Output ('single invocation: ' + $r.StatusCode)
-$r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$url`?spike=l1x-prep&run=$run" -Headers $h -TimeoutSec 120
+$r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$url`?spike=l1x-prep&run=$run" -Headers $h -TimeoutSec 320
 Write-Output ('prep: ' + $r.StatusCode)
 $jobs = 0..19 | ForEach-Object {
-  Start-Job -ScriptBlock { param($u, $k, $hk) (Invoke-WebRequest -UseBasicParsing -Method Post -Uri $u -Headers @{ 'x-impasse-harness' = $hk } -TimeoutSec 120).StatusCode } -ArgumentList "$url`?spike=l1x-go&run=$run&k=$_", $_, $key
+  Start-Job -ScriptBlock { param($u, $k, $hk) (Invoke-WebRequest -UseBasicParsing -Method Post -Uri $u -Headers @{ 'x-impasse-harness' = $hk } -TimeoutSec 320).StatusCode } -ArgumentList "$url`?spike=l1x-go&run=$run&k=$_", $_, $key
 }
 $codes = $jobs | Wait-Job | Receive-Job
 $jobs | Remove-Job
 Write-Output ('parallel accepts: ' + (($codes | Group-Object | ForEach-Object { "$($_.Name)x$($_.Count)" }) -join ' '))
 Start-Sleep -Seconds 3
-$r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$url`?spike=l1x-check&run=$run" -Headers $h -TimeoutSec 120
+$r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$url`?spike=l1x-check&run=$run" -Headers $h -TimeoutSec 320
 Write-Output ('check: ' + $r.StatusCode)
 Write-Output 'L1_DONE'
