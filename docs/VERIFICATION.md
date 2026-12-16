@@ -40,6 +40,8 @@ Note on S1 scope: these checks exercise CE transaction semantics directly. L1 be
 | L14 | 6 concurrent key initializations, then 4 concurrent rotations | One keyring; contiguous versions | **PASS**: all 6 saw the same active kid, keyring v1; rotations → v2 with 2 keys (one rotation won, the rest returned the winner) | same | 2026-12-16 |
 | L4 | Stale approval on the real ledger code (bundled Atlas sample, not live Jira/Confluence sources) | Material change invalidates; non-material keeps | **PASS**: unrelated change kept Legal's binding; estimate 12→11 left proposal PENDING after Marketing approved; Legal's old binding refused `BINDING_CHANGED`; re-approval → ACCEPTED | same | 2026-12-16 |
 | L13 (ledger part only) | Atlas IMPOSSIBLE → resolution approved by both owners → accepted | HOLDS, receipt valid | **PASS** on the bundled sample: IMPOSSIBLE → HOLDS; receipt integrity VALID, math PROVEN, authorization APPROVED, freshness CURRENT, lifecycle ACTIVE. **L13 with live Jira/Confluence sources is not yet run** | same | 2026-12-16 |
+| L16 | Apply to Jira: pre-check conflict, permission loss, read-back (as the clicking user) | Conflict never overwritten; no write without edit permission; ambiguous results settled by read-back | **NOT RUN live** (needs a user click in the browser). Local tests only (`test/writeback.test.js`, 8 tests, in-memory store and fake Jira) | — | 2026-12-16 |
+| L16b | Notification comments on Jira: post once, re-run posts nothing, forced duplicate reconciled, cleanup | 1 comment after 2 runs; duplicate removed; 0 left | **NOT RUN**: harness run `n1797431175` stopped at `NO_ISSUE`; the app's JQL search found no issue it can see on the dev site, so nothing was posted. Local tests only (`test/notify.test.js`, 5 tests) | harness log (not committed) | 2026-12-16 |
 
 Visual validation of the UI surfaces (Proof Canvas page, issue panel, admin page, Confluence macro): **NOT DONE**. Deployed and lint-clean only; not yet viewed in a browser.
 
@@ -58,6 +60,7 @@ Scope of the L1 claim: linearizable accepts through one installation's ledger he
 | Concurrent CE transactions in one invocation | Can fail with code `TRANSACTION_CONFLICT` (in addition to `CONDITIONAL_CHECK_FAILED`) | 2026-12-16 |
 | Custom UI global page (static CSS + tokens, no custom CSP), development 2.5.0–2.8.0 | Reported eligible for Runs on Atlassian by `forge deploy` | 2026-12-16 |
 | `rovo:skill` × 2 (Preview) with action dependencies, development 2.11.0 | `forge lint` clean; deploy and manifest validation accepted. Agent use of the skills not yet observed | 2026-12-16 |
+| `write:jira-work` added (write-back and notification comments), development 3.0.0 | Deploy required `--approve MAJOR_VERSION_RULE` (scope change = major version); Jira and Confluence installations upgraded with `forge install --upgrade`; reported eligible for Runs on Atlassian | 2026-12-16 |
 | Installed scopes | `read:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app` | 2026-12-15 |
 
 ## Observations
