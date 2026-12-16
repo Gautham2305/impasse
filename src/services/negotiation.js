@@ -15,6 +15,7 @@
  *   proof is not entirely visible to the caller is CONFLICTED_RESTRICTED with
  *   no numbers, ids, owners or counts, rate-limited per (principal, component).
  */
+import { statement } from '../domain/explain.js';
 import { ulid, touchedEvents } from '../domain/ids.js';
 import { hashOf, shortCode } from '../domain/canonical.js';
 import { compile } from '../domain/compile.js';
@@ -299,9 +300,15 @@ export async function approvalView(deps, principal, proposalId) {
   const mine = b.byApprover.get(principal);
   const preview = await callerPreview(deps, principal, b.state, p.changes);
   const vm = await visibleModel(deps.oracle, principal, b.state);
+  const visibleGraph = compile(vm.model);
   const shownChanges = p.changes
     .filter((/** @type {any} */ c) => (c.op === 'edit' ? vm.visibleCids.has(c.cid) : true))
-    .map((/** @type {any} */ c) => (c.op === 'edit' ? { op: 'edit', cid: c.cid, value: c.value } : { op: 'add', kind: c.commitment.kind, subject: c.commitment.subject, value: c.commitment.value }));
+    .map((/** @type {any} */ c) => {
+      if (c.op !== 'edit') return { op: 'add', kind: c.commitment.kind, subject: c.commitment.subject, value: c.commitment.value };
+      const cur = vm.model.commitments.find((/** @type {any} */ x) => x.id === c.cid);
+      const edge = visibleGraph.edges.find((/** @type {any} */ e) => e.cid === c.cid);
+      return { op: 'edit', cid: c.cid, value: c.value, from: cur?.value ?? null, label: edge ? statement(visibleGraph, edge) : c.cid };
+    });
   return {
     ok: true,
     code: 'OK',

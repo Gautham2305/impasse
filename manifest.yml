@@ -243,6 +243,12 @@ modules:
             statusCode: 404
             contentType: "text/plain"
             body: "Not found"
+  jira:globalPage:
+    - key: "impasse-home"
+      resource: "main"
+      resolver:
+        function: "fn-resolver"
+      title: "Impasse"
   function:
     - key: "fn-listScopes"
       handler: "index.listScopes"
@@ -281,6 +287,8 @@ modules:
 resources:
   - key: "agent"
     path: "rovo"
+  - key: "main"
+    path: "static/app/dist"
 permissions:
   scopes:
     - "read:jira-work"

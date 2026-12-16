@@ -463,6 +463,21 @@ export function promiseGap(g, intrinsic) {
 }
 
 /**
+ * The witness schedule of the network without the scope promise, used to draw
+ * an IMPOSSIBLE scope (bars at their earliest provable dates). Null when the
+ * rest is itself infeasible or there is no promise.
+ * @param {Graph} g
+ */
+export function promiseFreeSchedule(g) {
+  const intrinsic = intrinsicEdges(g.edges);
+  const promiseEdges = intrinsic.filter((e) => e.promise);
+  if (promiseEdges.length === 0) return null;
+  const without = withoutEdges(g, new Set(promiseEdges.map((e) => e.id)));
+  if (findNegativeCycle(without.nodes, without.edges)) return null;
+  return schedule(without);
+}
+
+/**
  * Feasibility only (fast path used by resolution and the ledger).
  * @param {Graph} g
  * @param {{intrinsicOnly?: boolean}} [opts]

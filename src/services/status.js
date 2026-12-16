@@ -5,6 +5,7 @@
  */
 import { compile, withRelaxation } from '../domain/compile.js';
 import { analyze, bindingChain } from '../domain/solver.js';
+import { canvasData } from '../domain/canvas.js';
 import { summarize, HOLDS_DISCLAIMER } from '../domain/explain.js';
 import { resolutions, optimalityLabel } from '../domain/resolve.js';
 import { formatDate, labelDate, D_MIN, D_MAX } from '../domain/dates.js';
@@ -63,8 +64,25 @@ export async function scopeStatus(deps, principal, scopeId) {
     verdict: summary,
     options,
     canvas: canvasData(g, v),
+    model: clientModel(vm.model),
     attention: await visibleAttention(deps.oracle, principal, scope.attention ?? []),
     ...CALLER_VISIBLE,
+  };
+}
+
+/**
+ * The caller-visible model for in-browser what-if solving (rule D0: visible
+ * commitments only; source anchors and account ids are not sent).
+ * @param {{events:any[], commitments:any[]}} m
+ */
+export function clientModel(m) {
+  return {
+    events: m.events.map((e) => ({ id: e.id, label: e.label, kind: e.kind, task: e.task ?? null, lane: e.lane ?? null })),
+    commitments: m.commitments.map((c) => ({
+      id: c.id, kind: c.kind, subject: c.subject, value: c.value, strength: c.strength, flex: c.flex, cost: c.cost, status: c.status, promise: c.promise,
+      label: c.label, owner: c.owner ? { name: c.owner.name ?? null, team: c.owner.team ?? null } : null,
+      source: c.source ? { type: c.source.type, ref: c.source.ref, label: c.source.label } : null,
+    })),
   };
 }
 
@@ -90,30 +108,6 @@ function describeOption(g, o) {
   };
 }
 
-/** Lanes, bars, milestones and edges for the Proof Canvas (caller-visible). @param {any} g @param {any} v */
-export function canvasData(g, v) {
-  const ok = v.feasibility === 'HOLDS';
-  const tasks = new Map();
-  for (const [id, ev] of g.events) {
-    const e = /** @type {any} */ (ev);
-    const t = ok ? v.earliest.get(id) : null;
-    const l = ok ? v.latest.get(id) : null;
-    const key = e.task ?? id;
-    if (!tasks.has(key)) tasks.set(key, { id: key, lane: e.lane ?? '', label: e.label, kind: e.task ? 'task' : 'milestone', start: null, finish: null, slackDays: null });
-    const row = tasks.get(key);
-    const free = (/** @type {any} */ x) => (x === null || x === D_MIN || x === D_MAX ? null : formatDate(x));
-    if (e.kind === 'start') row.start = free(t);
-    if (e.kind === 'finish' || e.kind === 'milestone') {
-      row.finish = free(t);
-      row.label = e.label;
-      if (ok && t !== D_MIN && l !== D_MAX) row.slackDays = l - t;
-    }
-  }
-  const edges = g.edges
-    .filter((/** @type {any} */ e) => e.cid)
-    .map((/** @type {any} */ e) => ({ cid: e.cid, kind: e.kind, from: e.from, to: e.to, negotiable: e.negotiable, flex: e.flex, status: e.status }));
-  return { feasible: ok, rows: [...tasks.values()].sort((a, b) => (a.lane < b.lane ? -1 : a.lane > b.lane ? 1 : a.id < b.id ? -1 : 1)), edges };
-}
 
 /**
  * Pre-flight check (MCP/Rovo GET): would this new commitment hold together with
@@ -159,4 +153,4 @@ export async function simulate(deps, principal, scopeId, relax) {
   return { ...summarize(g2, v), canvas: canvasData(g2, v), ...CALLER_VISIBLE };
 }
 
-export { HOLDS_DISCLAIMER, anchorsOf, bindingChain };
+export { HOLDS_DISCLAIMER, anchorsOf, bindingChain, canvasData };

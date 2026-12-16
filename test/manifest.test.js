@@ -11,7 +11,7 @@ test('manifest.yml matches the generator output', () => {
   const appId = onDisk.match(/^\s+id:\s*"?(ari:cloud:ecosystem::app\/[0-9a-f-]+)"?/m)?.[1];
   const production = onDisk.split('\n')[0].includes('--production');
   const body = onDisk.split('\n').slice(1).join('\n').trim();
-  assert.equal(body, toYaml(buildManifest({ appId, ui: [], harness: !production })).trim(), 'run node tools/gen-manifest.mjs');
+  assert.equal(body, toYaml(buildManifest({ appId, harness: !production })).trim(), 'run node tools/gen-manifest.mjs');
 });
 
 test('every function handler is exported by src/index.js; every tool is exposed over MCP and to the agent', () => {
@@ -48,4 +48,21 @@ test('agent prompt requires an action result before any factual claim', async ()
   const p = r(new URL('../rovo/prompt.txt', import.meta.url), 'utf8');
   assert.match(p, /unless it came from an Impasse action result/);
   assert.match(p, /never say a plan holds unless an action returned/i);
+});
+
+test('no custom content security policy: the page stays Runs-on-Atlassian eligible', () => {
+  const m = buildManifest({});
+  assert.equal(m.permissions.content, undefined);
+  assert.equal(m.permissions.external, undefined);
+  assert.ok(m.resources.some((r) => r.key === 'main' && r.path === 'static/app/dist'));
+});
+
+test('the built page has no inline script or style (default CSP)', async () => {
+  const { existsSync, readFileSync: r } = await import('node:fs');
+  const p = new URL('../static/app/dist/index.html', import.meta.url);
+  if (!existsSync(p)) return; // built before deploy; checked when present
+  const html = r(p, 'utf8');
+  assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)[^>]*>/, 'inline <script>');
+  assert.doesNotMatch(html, /<style[\s>]/, 'inline <style>');
+  assert.doesNotMatch(html, /\sstyle=/, 'style attribute');
 });

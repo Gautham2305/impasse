@@ -25,7 +25,7 @@
  * the kind (deadline later, release earlier, duration shorter, lag smaller,
  * gap larger). Increasing weights can never create a new negative cycle.
  */
-import { D_MIN, D_MAX } from './dates.js';
+import { D_MIN, D_MAX, formatDate, parseDate } from './dates.js';
 import { validateCommitment, ACTIVE_STATUSES } from './model.js';
 
 export const Z = 'z';
@@ -163,4 +163,23 @@ export function withRelaxation(g, relax) {
  */
 export function withoutEdges(g, ids) {
   return { ...g, edges: g.edges.filter((e) => !ids.has(e.id)) };
+}
+
+/**
+ * The commitment value after relaxing its edge by `days` (the edge weight grows
+ * by `days`; see the kind → edge table above). Used to turn a what-if lever
+ * position into a proposal change.
+ * @param {{kind:string, value:any}} c
+ * @param {number} days
+ */
+export function relaxedValue(c, days) {
+  if (!Number.isSafeInteger(days) || days < 0) throw new RangeError('days must be a non-negative integer');
+  switch (c.kind) {
+    case 'RELEASE': return formatDate(parseDate(c.value) - days);
+    case 'DEADLINE': return formatDate(parseDate(c.value) + days);
+    case 'DURATION':
+    case 'PRECEDENCE': return Number(c.value) - days;
+    case 'MAX_GAP': return Number(c.value) + days;
+    default: throw new RangeError(`unknown kind ${c.kind}`);
+  }
 }

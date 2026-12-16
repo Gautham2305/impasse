@@ -1,0 +1,32 @@
+// Live what-if in the browser, on the caller-visible model only (rule D0).
+import { compile, withRelaxation } from '../../../src/domain/compile.js';
+import { analyze } from '../../../src/domain/solver.js';
+import { summarize, statement } from '../../../src/domain/explain.js';
+import { canvasData } from '../../../src/domain/canvas.js';
+import { parseDate, labelDate } from '../../../src/domain/dates.js';
+
+export { parseDate, labelDate };
+
+export function compileModel(model) {
+  return compile(model);
+}
+
+/** @param {any} g compiled graph @param {Record<string, number>} relax cid → days */
+export function solve(g, relax) {
+  const t0 = performance.now();
+  const m = new Map();
+  for (const [cid, d] of Object.entries(relax)) if (d) m.set(cid, d);
+  const g2 = m.size ? withRelaxation(g, m) : g;
+  const v = analyze(g2);
+  const out = { ...summarize(g2, v), canvas: canvasData(g2, v) };
+  out.ms = performance.now() - t0;
+  return out;
+}
+
+/** Negotiable levers the caller can see, with a plain-language statement. */
+export function leversOf(g) {
+  return g.edges
+    .filter((e) => e.cid && e.negotiable)
+    .map((e) => ({ cid: e.cid, flex: e.flex, cost: e.cost ?? 1, kind: e.kind, text: statement(g, e), source: g.commitments.get(e.cid)?.source?.label ?? null }))
+    .sort((a, b) => (a.text < b.text ? -1 : 1));
+}

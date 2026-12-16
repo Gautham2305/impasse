@@ -11,7 +11,10 @@ import { makeDeps, accountIdOf, log } from './deps.js';
 import { ImpasseError } from '../store/errors.js';
 import { discoverPreview, createScope } from '../services/discover.js';
 import { scopeStatus } from '../services/status.js';
-import { approvalView, withdraw } from '../services/negotiation.js';
+import { approvalView, withdraw, propose } from '../services/negotiation.js';
+import { relaxedValue } from '../domain/compile.js';
+import { readHead } from '../store/ledger.js';
+import { visibleModel } from '../services/view.js';
 import { sampleStatus, sampleSimulate } from '../services/sample.js';
 import { publicKeys, rotateKey } from '../services/keyring.js';
 import { asUserIsAdmin } from '../adapters/jira.js';
@@ -49,6 +52,22 @@ ui('discover-preview', async (d, _who, i) => {
   return { counts: p.counts, projects: p.projects, attention: p.attention.slice(0, 20), invalid: p.invalid.slice(0, 20) };
 });
 ui('create-scope', async (d, who, i) => createScope(d, who, i));
+/** Turn what-if lever positions into a proposal (values computed server-side from visible commitments). */
+ui('propose-relax', async (d, who, i) => {
+  const relax = i.relax && typeof i.relax === 'object' ? i.relax : {};
+  const entries = Object.entries(relax).filter(([, days]) => days !== 0);
+  if (entries.length === 0) throw new ImpasseError('INVALID_INPUT', 'Move at least one lever first.');
+  if (entries.length > 12) throw new ImpasseError('INVALID_INPUT', 'A proposal can change at most 12 commitments.');
+  const vm = await visibleModel(d.oracle, who, await readHead(d.store));
+  const byId = new Map(vm.model.commitments.map((/** @type {any} */ c) => [c.id, c]));
+  const changes = entries.map(([cid, days]) => {
+    const c = byId.get(cid);
+    if (!c) throw new ImpasseError('NOT_FOUND', 'Commitment not found.');
+    if (!Number.isSafeInteger(days) || /** @type {number} */ (days) < 0 || /** @type {number} */ (days) > 365) throw new ImpasseError('INVALID_INPUT', 'Days must be a whole number from 0 to 365.');
+    return { op: 'edit', cid, value: relaxedValue(c, /** @type {number} */ (days)) };
+  });
+  return propose(d, who, { scopeId: String(i.scopeId ?? '') || undefined, changes, assumptions: [], idempotencyKey: typeof i.idempotencyKey === 'string' ? i.idempotencyKey.slice(0, 80) : undefined });
+});
 ui('approval-view', async (d, who, i) => approvalView(d, who, String(i.proposalId ?? '')));
 ui('withdraw', async (d, who, i) => withdraw(d, who, String(i.proposalId ?? '')));
 
