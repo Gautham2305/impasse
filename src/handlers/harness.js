@@ -18,6 +18,13 @@ import { kvs, Filter, FilterConditions, WhereConditions } from '@forge/kvs';
 import { generateKeyPairSync, sign, verify, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { createForgeStore, isConditionFailure, encode } from '../store/forge.js';
 import { ensureKeyring, signHash, verifySignature } from '../services/keyring.js';
+import { createOracle, staticBackend } from '../authz/oracle.js';
+import { seedSample } from '../fixtures/seed.js';
+import { propose, accept } from '../services/negotiation.js';
+import { readHead } from '../store/ledger.js';
+import { compile } from '../domain/compile.js';
+import { analyze } from '../domain/solver.js';
+import { versionKey } from '../domain/ids.js';
 
 const out = (/** @type {Record<string, unknown>} */ o) => console.log(JSON.stringify({ harness: true, ...o }));
 
@@ -154,14 +161,126 @@ export async function s9(run) {
   });
 }
 
+/* ---------- L1: concurrent accepts through the real ledger code path ---------- */
+// Atlas after resolution, so the Docs branch has 3 days of slack. Two kinds of
+// agent additions each hold alone; any X together with any Y needs 4 > 3 days.
+const L1_PREP = (/** @type {any} */ m) => {
+  m.commitments.find((/** @type {any} */ c) => c.id === 'c:sample-legal:policy').value = 7;
+  m.commitments.find((/** @type {any} */ c) => c.id === 'jl:sample-2').value = -2;
+};
+const L1_X = { op: 'add', commitment: { kind: 'DURATION', subject: { task: '10112' }, value: 7 } };
+const L1_Y = { op: 'add', commitment: { kind: 'PRECEDENCE', subject: { from: 'e:10101:f', to: 'e:10112:s' }, value: 2 } };
+const L1_N = 20;
+
+/** Store factory, replaceable in tests (one store per namespace). */
+let makeStore = (/** @type {string} */ ns) => createForgeStore({ ns });
+export const _l1 = { setStoreFactory: (/** @type {any} */ f) => { makeStore = f; }, prepare: (/** @type {string} */ ns) => l1Prepare(ns), accept: (/** @type {string} */ ns, /** @type {any} */ p) => l1Accept(l1Deps(ns), p), invariants: (/** @type {string} */ ns, /** @type {any[]} */ props, /** @type {any[]} */ codes) => l1Invariants(ns, props, codes) };
+
+function l1Deps(/** @type {string} */ ns) {
+  const store = makeStore(ns);
+  const oracle = createOracle(staticBackend({}));
+  return (/** @type {string} */ principal) => ({ store, oracle, principal, now: () => Date.now(), sleep: (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)) });
+}
+
+async function l1Prepare(/** @type {string} */ ns) {
+  const deps = l1Deps(ns);
+  await seedSample(deps('app'), { mutateModel: L1_PREP });
+  const props = [];
+  for (let i = 0; i < L1_N; i++) {
+    const who = `agent-${i}`;
+    const type = i % 2 ? 'Y' : 'X';
+    const r = await propose(deps(who), who, { changes: [type === 'X' ? L1_X : L1_Y], channel: 'mcp' });
+    props.push({ who, type, id: r.proposalId });
+  }
+  await deps('app').store.transact([{ op: 'set', entity: 'settings', key: 'l1:props', value: { version: 1, props } }]);
+  return props;
+}
+
+/** Final-state invariants: one kind won, the other lost, ledger feasible, journal contiguous. */
+async function l1Invariants(/** @type {string} */ ns, /** @type {any[]} */ props, /** @type {any[]} */ codes) {
+  const deps = l1Deps(ns);
+  const store = deps('app').store;
+  const head = await readHead(store);
+  const v = analyze(compile(head));
+  let contiguous = true;
+  for (let n = 1; n <= head.version; n++) if (!(await store.get('journal', `jrn:${versionKey(n)}`))) { contiguous = false; break; }
+  const next = await store.get('journal', `jrn:${versionKey(head.version + 1)}`);
+  const won = new Set(props.filter((_p, i) => codes[i] === 'OK').map((p) => p.type));
+  const hist = codes.reduce((/** @type {any} */ a, c) => ((a[c] = (a[c] ?? 0) + 1), a), {});
+  const accepted = codes.filter((c) => c === 'OK').length;
+  const pass = won.size === 1 && accepted === L1_N / 2 && (hist.CONFLICTED ?? 0) === L1_N / 2 && v.feasibility === 'HOLDS' && contiguous && !next;
+  return { pass, winningKind: [...won].join(''), accepted, codes: hist, headVersion: head.version, journalContiguous: contiguous, journalBeyondHead: !!next, ledgerFeasible: v.feasibility };
+}
+
+/** Accept, retrying only BUSY_RETRY (bounded), as a participant would. */
+async function l1Accept(/** @type {(p:string)=>any} */ deps, /** @type {any} */ p) {
+  for (let round = 0; round < 6; round++) {
+    const r = await accept(deps(p.who), p.who, { proposalId: p.id, channel: 'mcp' }).catch((/** @type {any} */ e) => ({ code: `THROW:${e?.code ?? e?.name}` }));
+    if (r.code !== 'BUSY_RETRY') return { code: r.code, receiptId: r.receiptId ?? null, rounds: round + 1 };
+    await new Promise((res) => setTimeout(res, 200 + Math.random() * 400));
+  }
+  return { code: 'BUSY_RETRY', receiptId: null, rounds: 6 };
+}
+
+/** One invocation: 20 accepts under Promise.all, then 20 duplicate accepts of one winner. */
+async function l1(/** @type {string} */ run) {
+  const ns = `l1-${run}`;
+  const t0 = Date.now();
+  try {
+    const props = await l1Prepare(ns);
+    const deps = l1Deps(ns);
+    const results = await Promise.all(props.map((p) => l1Accept(deps, p)));
+    const inv = await l1Invariants(ns, props, results.map((r) => r.code));
+    const wi = results.findIndex((r) => r.code === 'OK');
+    const dup = wi < 0 ? [] : await Promise.all(Array.from({ length: L1_N }, () => accept(deps(props[wi].who), props[wi].who, { proposalId: props[wi].id }).catch((/** @type {any} */ e) => ({ code: e?.name }))));
+    const sameReceipt = dup.length > 0 && dup.every((/** @type {any} */ d) => d.code === 'OK' && d.receiptId === results[wi].receiptId);
+    const after = await l1Invariants(ns, props, results.map((r) => r.code));
+    out({ check: 'l1_single_invocation', ok: inv.pass && sameReceipt && after.headVersion === inv.headVersion, ms: Date.now() - t0, ns, ...inv, maxRounds: Math.max(...results.map((r) => r.rounds)), duplicateAccepts: dup.length, duplicateSameReceipt: sameReceipt, headVersionUnchangedByDuplicates: after.headVersion === inv.headVersion });
+  } catch (e) {
+    out({ check: 'l1_single_invocation', ok: false, ms: Date.now() - t0, ns, error: shape(e) });
+  }
+}
+
+/** Across invocations: prep, then one web-trigger invocation per accept, then check. */
+async function l1x(/** @type {string} */ step, /** @type {string} */ run, /** @type {number} */ k) {
+  const ns = `l1x-${run}`;
+  const t0 = Date.now();
+  try {
+    if (step === 'prep') {
+      const props = await l1Prepare(ns);
+      out({ check: 'l1x_prep', ok: true, ms: Date.now() - t0, ns, proposals: props.length });
+    } else if (step === 'go') {
+      const deps = l1Deps(ns);
+      const { props } = await deps('app').store.get('settings', 'l1:props');
+      const r = await l1Accept(deps, props[k]);
+      out({ check: 'l1x_accept', ok: true, ms: Date.now() - t0, ns, k, kind: props[k].type, code: r.code, rounds: r.rounds });
+    } else if (step === 'check') {
+      const deps = l1Deps(ns);
+      const { props } = await deps('app').store.get('settings', 'l1:props');
+      const codes = [];
+      for (const p of props) {
+        const pr = await deps('app').store.get('proposal', p.id);
+        codes.push(pr?.state === 'ACCEPTED' ? 'OK' : pr?.state === 'CONFLICTED' ? 'CONFLICTED' : pr?.state ?? 'MISSING');
+      }
+      const inv = await l1Invariants(ns, props, codes);
+      out({ check: 'l1_across_invocations', ok: inv.pass, ms: Date.now() - t0, ns, ...inv });
+    }
+  } catch (e) {
+    out({ check: `l1x_${step}`, ok: false, ms: Date.now() - t0, ns, error: shape(e) });
+  }
+}
+
 /** Static web trigger handler: returns only an outputKey. */
 export async function devHarness(request) {
   if (!authorized(request)) return { outputKey: 'not-found' };
-  const run = Date.now().toString(36);
-  const which = String(request?.queryParameters?.spike?.[0] ?? 'all');
+  const q = (/** @type {string} */ n) => String(request?.queryParameters?.[n]?.[0] ?? '');
+  const which = q('spike') || 'all';
+  const run = /^[a-z0-9]{4,16}$/.test(q('run')) ? q('run') : Date.now().toString(36);
   out({ check: 'start', run, which, runtime: process.version, arch: process.arch });
   if (which === 'all' || which === 's1') await s1(run);
   if (which === 'all' || which === 's9') await s9(run);
+  if (which === 'l1') await l1(run);
+  if (which === 'l1x-prep' || which === 'l1x-go' || which === 'l1x-check') await l1x(which.slice(4), run, Math.max(0, Math.min(L1_N - 1, Number(q('k')) || 0)));
   out({ check: 'end', run });
   return { outputKey: 'accepted' };
 }

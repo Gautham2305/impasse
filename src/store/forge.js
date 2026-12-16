@@ -59,12 +59,19 @@ export function encode(entity, value) {
 /** @param {any} stored */
 export const decode = (stored) => (stored === null || stored === undefined ? undefined : stored.d);
 
-export function createForgeStore({ log = (/** @type {any} */ _x) => {} } = {}) {
+/** Key isolation for live tests: every key gets `<ns>~`; index results are filtered to the namespace. */
+export const nsKey = (/** @type {string|undefined} */ ns, /** @type {string} */ key) => (ns ? `${ns}~${key}` : key);
+export const fromNsKey = (/** @type {string|undefined} */ ns, /** @type {string} */ key) => (ns ? (key.startsWith(`${ns}~`) ? key.slice(ns.length + 1) : null) : key);
+
+/** @param {{log?: (x:any)=>void, ns?: string}} [opts] */
+export function createForgeStore({ log = (/** @type {any} */ _x) => {}, ns = undefined } = {}) {
+  if (ns !== undefined && !/^[a-z0-9-]{1,40}$/.test(ns)) throw new Error('bad namespace');
+  const k = (/** @type {string} */ key) => nsKey(ns, key);
   return {
     kind: 'forge',
     /** @param {string} entity @param {string} key */
     async get(entity, key) {
-      return decode(await kvs.entity(entity).get(key));
+      return decode(await kvs.entity(entity).get(k(key)));
     },
     /** @param {import('./memory.js').TxnOp[]} ops */
     async transact(ops) {
@@ -81,9 +88,9 @@ export function createForgeStore({ log = (/** @type {any} */ _x) => {} } = {}) {
           if (bytes > LIMITS.forgeObjectBytes) throw new StoreLimitError(`${op.entity} record is ${bytes} bytes`);
           total += bytes;
           const ttl = /** @type {any} */ (op).ttlSeconds;
-          t = t.set(op.key, stored, entity, ttl ? { ttl: { unit: 'SECONDS', value: ttl } } : undefined);
-        } else if (op.op === 'delete') t = t.delete(op.key, entity);
-        else t = t.check(op.key, entity);
+          t = t.set(k(op.key), stored, entity, ttl ? { ttl: { unit: 'SECONDS', value: ttl } } : undefined);
+        } else if (op.op === 'delete') t = t.delete(k(op.key), entity);
+        else t = t.check(k(op.key), entity);
       }
       if (total > LIMITS.forgeTxnBytes) throw new StoreLimitError(`transaction payload ${total} bytes`);
       try {
@@ -105,13 +112,15 @@ export function createForgeStore({ log = (/** @type {any} */ _x) => {} } = {}) {
         .where(WhereConditions.equalTo(q.equals))
         .limit(Math.min(q.limit ?? 100, 100))
         .getMany();
-      return res.results.map((/** @type {any} */ r) => ({ key: r.key, value: decode(r.value) }));
+      return res.results
+        .map((/** @type {any} */ r) => ({ key: fromNsKey(ns, r.key), value: decode(r.value) }))
+        .filter((/** @type {any} */ r) => r.key !== null);
     },
     /** @param {string} key @param {string} value */
-    setSecret: (key, value) => kvs.setSecret(key, value),
+    setSecret: (key, value) => kvs.setSecret(k(key), value),
     /** @param {string} key */
-    getSecret: async (key) => /** @type {string|undefined} */ (await kvs.getSecret(key)),
+    getSecret: async (key) => /** @type {string|undefined} */ (await kvs.getSecret(k(key))),
     /** @param {string} key */
-    deleteSecret: (key) => kvs.deleteSecret(key),
+    deleteSecret: (key) => kvs.deleteSecret(k(key)),
   };
 }

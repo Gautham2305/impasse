@@ -32,3 +32,13 @@ test('condition-failure classification is conservative', () => {
   assert.equal(isConditionFailure({ code: 'RATE_LIMIT_EXCEEDED', responseDetails: { status: 429 } }), false);
   assert.equal(isConditionFailure(new Error('network')), false);
 });
+
+test('live-test namespaces isolate keys and filter index results', async () => {
+  const { nsKey, fromNsKey } = await import('../src/store/forge.js');
+  assert.equal(nsKey(undefined, 'head'), 'head');
+  assert.equal(nsKey('l1-abc', 'head'), 'l1-abc~head');
+  assert.equal(fromNsKey('l1-abc', 'l1-abc~jrn:1'), 'jrn:1');
+  assert.equal(fromNsKey('l1-abc', 'head'), null);
+  assert.equal(fromNsKey('l1-abc', 'l1-abd~head'), null);
+  assert.equal(fromNsKey(undefined, 'head'), 'head');
+});
