@@ -1,1 +1,7 @@
 {"harness":true,"check":"live_l12_performance","ok":false,"ms":55627,"error":{"name":"ForgeKvsError","code":"RATE_LIMIT_EXCEEDED","status":429,"messageHash":"267a8c60b5b4","messageHead":"Limits for the current installation have been exceeded"}}
+{"harness":true,"check":"start","run":"l121797441244","which":"l12","runtime":"v24.24.0","arch":"arm64"}
+{"harness":true,"check":"end","run":"l121797441244"}
+{"harness":true,"check":"live_l12_phase","run":"l121797441244","step":"seed","ms":5303}
+{"harness":true,"check":"live_l12_phase","run":"l121797441244","step":"analyze","n":20,"p50":22,"p95":75,"max":93}
+{"harness":true,"check":"live_l12_phase","run":"l121797441244","step":"scope status","n":10,"p50":974,"p95":1179,"max":1179}
+{"harness":true,"check":"live_l12_performance","ok":true,"ms":181804,"issues":200,"commitments":411,"seedMs":5303,"analyzeMs":{"n":20,"p50":22,"p95":75,"max":93},"scopeStatusMs":{"n":10,"p50":974,"p95":1179,"max":1179},"proposeAndAcceptMs":{"n":20,"p50":1782,"p95":1898,"max":1923},"accepted":20,"targets":{"analyzeP95":3000,"acceptP95":2000},"pass":true}
