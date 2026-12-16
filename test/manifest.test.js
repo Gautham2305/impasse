@@ -38,7 +38,8 @@ test('app.rovo metadata within documented limits; ignoreSelf only on Jira trigge
 test('production manifest has no web trigger and no harness function', () => {
   const m = buildManifest({ harness: false });
   assert.equal(m.modules.webtrigger, undefined);
-  assert.ok(!m.modules.function.some((f) => f.key === 'fn-harness'));
+  assert.ok(!m.modules.function.some((f) => f.key.startsWith('fn-harness')));
+  assert.ok(!m.modules.consumer.some((c) => c.queue === 'impasse-harness'));
   const d = buildManifest({ harness: true });
   assert.equal(d.modules.webtrigger[0].response.type, 'static');
 });

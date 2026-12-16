@@ -10,9 +10,11 @@ $h = @{ 'x-impasse-harness' = $key }
 $run = 'x' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
 Write-Output "run $run"
 $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$url`?spike=l1&run=s$run" -Headers $h -TimeoutSec 320
-Write-Output ('single invocation: ' + $r.StatusCode)
+Write-Output ('single invocation queued: ' + $r.StatusCode)
+Start-Sleep -Seconds 90
 $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$url`?spike=l1x-prep&run=$run" -Headers $h -TimeoutSec 320
-Write-Output ('prep: ' + $r.StatusCode)
+Write-Output ('prep queued: ' + $r.StatusCode)
+Start-Sleep -Seconds 60
 $jobs = 0..19 | ForEach-Object {
   Start-Job -ScriptBlock { param($u, $k, $hk) (Invoke-WebRequest -UseBasicParsing -Method Post -Uri $u -Headers @{ 'x-impasse-harness' = $hk } -TimeoutSec 320).StatusCode } -ArgumentList "$url`?spike=l1x-go&run=$run&k=$_", $_, $key
 }

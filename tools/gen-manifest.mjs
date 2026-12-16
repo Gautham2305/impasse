@@ -42,7 +42,10 @@ export function buildManifest({ appId, harness = false } = {}) {
         // ignoreSelf is Jira-only (forge lint); the handler drops selfGenerated Confluence events itself.
         { key: 'impasse-confluence-events', function: 'fn-events', events: ['avi:confluence:updated:page'] },
       ],
-      consumer: [{ key: 'impasse-work-consumer', queue: 'impasse-work', function: 'fn-work' }],
+      consumer: [
+        { key: 'impasse-work-consumer', queue: 'impasse-work', function: 'fn-work' },
+        ...(harness ? [{ key: 'impasse-harness-consumer', queue: 'impasse-harness', function: 'fn-harness-work' }] : []),
+      ],
       scheduledTrigger: [{ key: 'impasse-sweep', function: 'fn-sweep', interval: 'hour' }],
       // Development-only spike harness: STATIC response (Runs-on-Atlassian safe), omitted with --production.
       ...(harness ? { webtrigger: [{
@@ -57,7 +60,7 @@ export function buildManifest({ appId, harness = false } = {}) {
         fn('fn-events', 'onProductEvent'),
         fn('fn-work', 'onWork', { timeoutSeconds: 300 }),
         fn('fn-sweep', 'onSweep', { timeoutSeconds: 300 }),
-        ...(harness ? [fn('fn-harness', 'devHarness', { timeoutSeconds: 300 })] : []),
+        ...(harness ? [fn('fn-harness', 'devHarness'), fn('fn-harness-work', 'devHarnessWork', { timeoutSeconds: 300 })] : []),
       ],
     },
     resources: [{ key: 'agent', path: 'rovo' }, { key: 'main', path: 'static/app/dist' }],

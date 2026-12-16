@@ -224,6 +224,9 @@ modules:
     - key: "impasse-work-consumer"
       queue: "impasse-work"
       function: "fn-work"
+    - key: "impasse-harness-consumer"
+      queue: "impasse-harness"
+      function: "fn-harness-work"
   scheduledTrigger:
     - key: "impasse-sweep"
       function: "fn-sweep"
@@ -284,6 +287,8 @@ modules:
       timeoutSeconds: 300
     - key: "fn-harness"
       handler: "index.devHarness"
+    - key: "fn-harness-work"
+      handler: "index.devHarnessWork"
       timeoutSeconds: 300
 resources:
   - key: "agent"

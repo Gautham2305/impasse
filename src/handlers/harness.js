@@ -15,6 +15,7 @@
  * Every key it writes is under settings/job `spike:<run>:*` and is deleted at the end.
  */
 import { kvs, Filter, FilterConditions, WhereConditions } from '@forge/kvs';
+import { Queue } from '@forge/events';
 import { generateKeyPairSync, sign, verify, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { createForgeStore, isConditionFailure, encode } from '../store/forge.js';
 import { ensureKeyring, signHash, verifySignature } from '../services/keyring.js';
@@ -270,6 +271,16 @@ async function l1x(/** @type {string} */ step, /** @type {string} */ run, /** @t
   }
 }
 
+/** Consumer for long harness steps. Pushed only by the gated web trigger; re-checks the env gate. */
+export async function devHarnessWork(/** @type {any} */ event) {
+  if (process.env.IMPASSE_DEV_HARNESS !== '1') return;
+  const which = String(event?.body?.which ?? '');
+  const run = String(event?.body?.run ?? '');
+  if (!/^[a-z0-9]{4,16}$/.test(run)) return;
+  if (which === 'l1') await l1(run);
+  if (which === 'l1x-prep') await l1x('prep', run, 0);
+}
+
 /** Static web trigger handler: returns only an outputKey. */
 export async function devHarness(request) {
   if (!authorized(request)) return { outputKey: 'not-found' };
@@ -279,8 +290,9 @@ export async function devHarness(request) {
   out({ check: 'start', run, which, runtime: process.version, arch: process.arch });
   if (which === 'all' || which === 's1') await s1(run);
   if (which === 'all' || which === 's9') await s9(run);
-  if (which === 'l1') await l1(run);
-  if (which === 'l1x-prep' || which === 'l1x-go' || which === 'l1x-check') await l1x(which.slice(4), run, Math.max(0, Math.min(L1_N - 1, Number(q('k')) || 0)));
+  // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
+  if (which === 'l1' || which === 'l1x-prep') await new Queue({ key: 'impasse-harness' }).push({ body: { which, run } });
+  if (which === 'l1x-go' || which === 'l1x-check') await l1x(which.slice(4), run, Math.max(0, Math.min(L1_N - 1, Number(q('k')) || 0)));
   out({ check: 'end', run });
   return { outputKey: 'accepted' };
 }

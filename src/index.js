@@ -6,4 +6,4 @@ export {
 } from './handlers/actions.js';
 export { handler as resolver } from './handlers/resolvers.js';
 export { onProductEvent, onWork, onSweep } from './handlers/events.js';
-export { devHarness } from './handlers/harness.js';
+export { devHarness, devHarnessWork } from './handlers/harness.js';
