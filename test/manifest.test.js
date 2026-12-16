@@ -42,3 +42,10 @@ test('production manifest has no web trigger and no harness function', () => {
   const d = buildManifest({ harness: true });
   assert.equal(d.modules.webtrigger[0].response.type, 'static');
 });
+
+test('agent prompt requires an action result before any factual claim', async () => {
+  const { readFileSync: r } = await import('node:fs');
+  const p = r(new URL('../rovo/prompt.txt', import.meta.url), 'utf8');
+  assert.match(p, /unless it came from an Impasse action result/);
+  assert.match(p, /never say a plan holds unless an action returned/i);
+});

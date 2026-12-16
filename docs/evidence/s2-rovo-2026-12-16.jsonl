@@ -1,0 +1,2 @@
+{"app":"impasse","event":"action","tool":"impasse-list-scopes","code":"OK","ms":222,"hasAccount":true}
+{"app":"impasse","event":"s2_probe","tool":"impasse-list-scopes","channel":"rovo","hasAccount":true,"contextKeys":["installContext","installation","principal","workspaceId"],"principalKeys":["accountId"],"payloadContextKeys":["accountId","agentId","cloudId","moduleKey","userAccess"],"asUserStatus":200}

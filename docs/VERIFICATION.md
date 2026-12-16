@@ -18,7 +18,9 @@ The in-memory store used by `npm test` is **not** evidence of Forge guarantees.
 | S9 | Ed25519 via `node:crypto` in the Forge runtime | Works | **PASS**: runtime Node v24.24.0 arm64; tampered message rejected | same | 2026-12-15 |
 | S9 | `kvs.setSecret`/`getSecret`/`deleteSecret` | Round trip | **PASS**; deleted secret reads as `undefined` | same | 2026-12-15 |
 | S9/L14 | 5 concurrent keyring initializations | One active kid | **PASS**: 1 distinct kid; sign + verify OK; tampered hash `BAD_SIGNATURE` | same | 2026-12-15 |
-| S2 | `asUser()` and `context.accountId` in actions from Rovo chat and external MCP | Present | First Rovo chat attempt produced **no action invocation** in 12 h of logs; not yet determined whether the agent chose not to call the tool | `forge logs` | 2026-12-16 |
+| S2 (Rovo) | `asUser()` and account identity in actions called from Rovo chat | Present | **PASS**: `impasse-list-scopes` invoked, channel `rovo`, `context.principal.accountId` present, as-user Jira request HTTP 200 | `evidence/s2-rovo-2026-12-16.jsonl` | 2026-12-16 |
+| S2 (Rovo) | Agent calls the tool rather than answering from its prompt | Always | **FAIL on first attempt**: "List my Impasse scopes" produced no action call (no log line in 12 h); the explicit prompt did call it. Prompt hardened; to be re-measured | `forge logs` | 2026-12-16 |
+| S2 (MCP) | Same, from an external MCP client | Present | Not run (needs admin to enable external MCP for the app) | — | — |
 | S5 | Custom UI + `@atlaskit` under default CSP, eligibility, bundle size | Pass | Not run | — | — |
 | S7 | Restricted issue and page hidden from a second user | Hidden | Not run (needs second account) | — | — |
 
@@ -34,6 +36,10 @@ the ledger code path, across invocations) is still required before the "lineariz
 | Hourly `scheduledTrigger` sweep runs on both installations (Jira, Confluence) | Sweep log lines present, `swept:0` | 2026-12-16 |
 | Installed products | Jira and Confluence (development, one-atlas-shxs) | 2026-12-16 |
 | Installed scopes | `read:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app` | 2026-12-15 |
+
+## Observations
+
+- Rovo action payload carries `context.{accountId, agentId, cloudId, moduleKey, userAccess}`. Impasse ignores these for identity and uses only the Forge `context.principal.accountId` (blueprint §6.1).
 
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
 
