@@ -101,6 +101,7 @@ export function normalizeText(text) {
 
 const COUNT = '(\\d{1,4}|(?:twenty|thirty|forty|fifty|sixty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)';
 const DATE = '(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4}|[A-Za-z]{3,9}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]{3,9}\\.?,?\\s+\\d{4})';
+const MONTH_ABBR = /\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)$/i;
 const ISSUE_KEY = /\b([A-Z][A-Z0-9_]{1,9}-\d{1,7})\b/g;
 
 const PATTERNS = [
@@ -184,19 +185,28 @@ export function extractReadings(rawText, opts = {}) {
 }
 
 /**
- * Split normalized text into sentences with their offsets.
+ * Split normalized text into sentences with their offsets. A period ends a
+ * sentence only before a space, a closing mark or the end (not inside 31.12.2027
+ * or 2.0), and not after a month abbreviation that a number follows (Sep. 30).
  * @param {string} text
  */
 function splitSentences(text) {
   const out = [];
-  const re = /[^.!?;]+(?:[.!?;]+|$)/g;
-  let m;
-  while ((m = re.exec(text))) {
-    const raw = m[0];
-    const lead = raw.length - raw.trimStart().length;
+  const push = (/** @type {number} */ from, /** @type {number} */ to) => {
+    const raw = text.slice(from, to);
     const t = raw.trim();
-    if (t) out.push({ text: t, start: m.index + lead });
+    if (t) out.push({ text: t, start: from + raw.length - raw.trimStart().length });
+  };
+  const END = /[!?;]+|\.+(?=$|[\s"')\]])/g;
+  let from = 0;
+  let m;
+  while ((m = END.exec(text))) {
+    const end = m.index + m[0].length;
+    if (m[0] === '.' && MONTH_ABBR.test(text.slice(Math.max(0, m.index - 5), m.index)) && /^ ?\d/.test(text.slice(end, end + 2))) continue;
+    push(from, end);
+    from = end;
   }
+  push(from, text.length);
   return out;
 }
 
