@@ -8,7 +8,7 @@
 import { anchorsOf } from '../authz/oracle.js';
 import { ImpasseError } from '../store/errors.js';
 import { receiptStatus, statusLine, contentHashOf, checkMath, RECEIPT_SCHEMA } from './receipts.js';
-import { verifySignature } from './keyring.js';
+import { verifySignature, KEYRING_KEY } from './keyring.js';
 import { AUTHORITATIVE } from './view.js';
 
 const NOT_FOUND = () => new ImpasseError('NOT_FOUND', 'Receipt not found.');
@@ -31,6 +31,8 @@ export async function getReceipt(deps, principal, receiptId) {
   const seen = await deps.oracle.visible(principal, [...anchors]);
   if (![...anchors].every((a) => seen.has(a))) throw NOT_FOUND();
   const status = await receiptStatus(deps.store, rec, current);
+  const ring = await deps.store.get('settings', KEYRING_KEY);
+  const meta = ring?.keys?.[rec.kid];
   return {
     receiptId: rec.id,
     status,
@@ -40,6 +42,8 @@ export async function getReceipt(deps, principal, receiptId) {
     witness: rec.body.verdict.witness,
     commitments: rec.body.commitments.map((/** @type {any} */ c) => ({ id: c.id, kind: c.kind, value: c.value })),
     approvals: rec.body.approvals.map((/** @type {any} */ a) => ({ accountId: a.accountId, revision: a.revision })),
+    // For tools/verify-receipt.mjs. Same visibility gate as the rest of this response.
+    export: { body: rec.body, contentHash: rec.contentHash, kid: rec.kid, alg: rec.alg, signature: rec.signature, publicKey: meta?.alg === 'Ed25519' ? meta.publicKey : null },
     ...AUTHORITATIVE,
   };
 }
