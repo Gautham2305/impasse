@@ -26,6 +26,7 @@ import { readHead } from '../store/ledger.js';
 import { compile } from '../domain/compile.js';
 import { analyze } from '../domain/solver.js';
 import { versionKey } from '../domain/ids.js';
+import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 
 const out = (/** @type {Record<string, unknown>} */ o) => console.log(JSON.stringify({ harness: true, ...o }));
 
@@ -280,6 +281,8 @@ export async function devHarnessWork(/** @type {any} */ event) {
   if (!/^[a-z0-9]{4,16}$/.test(run)) return;
   if (which === 'l1') await l1(run);
   if (which === 'l1x-prep') await l1x('prep', run, 0);
+  if (which === 'rec') await timed('live_recovery', () => recoveryChecks(makeStore(`rec${run}`), { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }));
+  if (which === 'neg') await timed('live_negotiation', () => negotiationChecks(l1Deps(`neg${run}`)));
 }
 
 /** Static web trigger handler: returns only an outputKey. */
@@ -292,7 +295,7 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's1') await s1(run);
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
-  if (which === 'l1' || which === 'l1x-prep') await new Queue({ key: 'impasse-harness' }).push({ body: { which, run } });
+  if (['l1', 'l1x-prep', 'rec', 'neg'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run } });
   if (which === 'l1x-go' || which === 'l1x-check') await l1x(which.slice(4), run, Math.max(0, Math.min(L1_N - 1, Number(q('k')) || 0)));
   out({ check: 'end', run });
   return { outputKey: 'accepted' };
