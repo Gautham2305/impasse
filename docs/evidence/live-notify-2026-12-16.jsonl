@@ -1,0 +1,3 @@
+{"harness":true,"check":"start","run":"n1797431729","which":"ntf","runtime":"v24.24.0","arch":"arm64"}
+{"harness":true,"check":"end","run":"n1797431729"}
+{"harness":true,"check":"live_notify_comments","ok":true,"ms":6710,"issueId":"66400","marker":"notify:prp:harnessn1797431729:r1:66400","first":{"outcome":"POSTED","duplicatesRemoved":0},"second":{"outcome":"ALREADY_POSTED","duplicatesRemoved":0},"afterTwoRuns":1,"beforeReconcile":2,"third":{"outcome":"ALREADY_POSTED","duplicatesRemoved":1},"afterReconcile":1,"cleaned":1,"left":0}

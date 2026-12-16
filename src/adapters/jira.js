@@ -195,3 +195,12 @@ export async function asAppNewestIssueId() {
   const body = await json(res, 'SEARCH');
   return body.issues?.[0]?.id ? String(body.issues[0].id) : null;
 }
+
+/** The id of one issue by key, as the app (development harness only). Null if the app can't see it. @param {string} key */
+export async function asAppIssueIdForKey(key) {
+  if (!/^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(key)) return null;
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=summary`, { headers: { Accept: 'application/json' } });
+  if (res.status === 404 || res.status === 403 || res.status === 401) return null;
+  const body = await json(res, 'ISSUE');
+  return body?.id ? String(body.id) : null;
+}

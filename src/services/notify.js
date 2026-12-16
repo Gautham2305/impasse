@@ -12,7 +12,7 @@
  *
  * One of the three modules allowed to use asApp* adapters (boundary test).
  */
-import { asAppListAppComments, asAppCommentMarker, asAppAddMarkedComment, asAppDeleteComment, asAppNewestIssueId } from '../adapters/jira.js';
+import { asAppListAppComments, asAppCommentMarker, asAppAddMarkedComment, asAppDeleteComment, asAppNewestIssueId, asAppIssueIdForKey } from '../adapters/jira.js';
 
 export const NOTIFY_TEXT = 'Impasse: a proposed change to a commitment on this issue is waiting for review by its owner. Open Apps → Impasse → Approvals to review it.';
 
@@ -77,12 +77,12 @@ export function notifyTargets(edits, details, proposerId) {
  * Posts on the newest issue under a run-unique marker, re-runs (must not post again),
  * forces a duplicate and re-runs (must remove the newer one), then deletes every
  * comment it made. Returns ids and outcomes only.
- * @param {any} store a namespaced store @param {string} run
+ * @param {any} store a namespaced store @param {string} run @param {string} [issueKey] a test issue named by the developer
  */
-export async function liveCommentCheck(store, run) {
+export async function liveCommentCheck(store, run, issueKey) {
   const io = ioOf(undefined);
-  const issueId = await asAppNewestIssueId();
-  if (!issueId) return { ok: false, reason: 'NO_ISSUE' };
+  const issueId = issueKey ? await asAppIssueIdForKey(issueKey) : await asAppNewestIssueId();
+  if (!issueId) return { ok: false, reason: issueKey ? 'ISSUE_NOT_VISIBLE_TO_APP' : 'NO_ISSUE' };
   const proposalId = `prp:harness${run}`;
   await store.transact([{ op: 'set', entity: 'proposal', key: proposalId, value: { id: proposalId, revision: 1, state: 'PENDING_APPROVAL', stateVersion: 1 }, cond: [{ attr: 'stateVersion', op: 'notExists' }] }]);
   const marker = notifyKey(proposalId, 1, issueId);

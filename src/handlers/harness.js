@@ -284,7 +284,7 @@ export async function devHarnessWork(/** @type {any} */ event) {
   if (which === 'l1x-prep') await l1x('prep', run, 0);
   if (which === 'rec') await timed('live_recovery', () => recoveryChecks(makeStore(`rec${run}`), { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }));
   if (which === 'neg') await timed('live_negotiation', () => negotiationChecks(l1Deps(`neg${run}`)));
-  if (which === 'ntf') await timed('live_notify_comments', () => liveCommentCheck(makeStore(`ntf${run}`), run));
+  if (which === 'ntf') await timed('live_notify_comments', () => liveCommentCheck(makeStore(`ntf${run}`), run, /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(String(event?.body?.issue ?? '')) ? String(event.body.issue) : undefined));
 }
 
 /** Static web trigger handler: returns only an outputKey. */
@@ -297,7 +297,8 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's1') await s1(run);
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
-  if (['l1', 'l1x-prep', 'rec', 'neg', 'ntf'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run } });
+  const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
+  if (['l1', 'l1x-prep', 'rec', 'neg', 'ntf'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
   if (which === 'l1x-go' || which === 'l1x-check') await l1x(which.slice(4), run, Math.max(0, Math.min(L1_N - 1, Number(q('k')) || 0)));
   out({ check: 'end', run });
   return { outputKey: 'accepted' };
