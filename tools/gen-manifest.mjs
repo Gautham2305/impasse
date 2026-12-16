@@ -31,7 +31,12 @@ export function buildManifest({ appId, harness = false } = {}) {
         prompt: 'resource:agent;prompt.txt',
         conversationStarters: ['Can we promise Feb 3 for SALES-88?', 'Why is the Atlas launch impossible?', 'What needs my approval?'],
         actions: TOOLS.map((t) => t.key),
+        skills: ['commitment-preflight', 'negotiate-resolution'],
       }],
+      'rovo:skill': [
+        { key: 'commitment-preflight', source: { dir: 'skills/commitment-preflight' }, dependencies: { tools: ['impasse-check-commitment', 'impasse-list-scopes', 'impasse-scope-status', 'impasse-explain', 'impasse-resolutions', 'impasse-simulate'] } },
+        { key: 'negotiate-resolution', source: { dir: 'skills/negotiate-resolution' }, dependencies: { tools: ['impasse-resolutions', 'impasse-simulate', 'impasse-propose', 'impasse-inbox', 'impasse-approve', 'impasse-accept', 'impasse-verify-receipt'] } },
+      ],
       trigger: [
         {
           key: 'impasse-jira-events',

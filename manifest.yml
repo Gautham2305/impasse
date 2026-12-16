@@ -206,6 +206,33 @@ modules:
         - "impasse-propose"
         - "impasse-approve"
         - "impasse-accept"
+      skills:
+        - "commitment-preflight"
+        - "negotiate-resolution"
+  rovo:skill:
+    - key: "commitment-preflight"
+      source:
+        dir: "skills/commitment-preflight"
+      dependencies:
+        tools:
+          - "impasse-check-commitment"
+          - "impasse-list-scopes"
+          - "impasse-scope-status"
+          - "impasse-explain"
+          - "impasse-resolutions"
+          - "impasse-simulate"
+    - key: "negotiate-resolution"
+      source:
+        dir: "skills/negotiate-resolution"
+      dependencies:
+        tools:
+          - "impasse-resolutions"
+          - "impasse-simulate"
+          - "impasse-propose"
+          - "impasse-inbox"
+          - "impasse-approve"
+          - "impasse-accept"
+          - "impasse-verify-receipt"
   trigger:
     - key: "impasse-jira-events"
       function: "fn-events"
