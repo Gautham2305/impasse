@@ -57,6 +57,7 @@ Scope of the L1 claim: linearizable accepts through one installation's ledger he
 | CE key pattern | Keys must match `[a-zA-Z0-9:._ -#]`; `~` rejected with `INVALID_KEY` 400 | 2026-12-16 |
 | Concurrent CE transactions in one invocation | Can fail with code `TRANSACTION_CONFLICT` (in addition to `CONDITIONAL_CHECK_FAILED`) | 2026-12-16 |
 | Custom UI global page (static CSS + tokens, no custom CSP), development 2.5.0–2.8.0 | Reported eligible for Runs on Atlassian by `forge deploy` | 2026-12-16 |
+| `rovo:skill` × 2 (Preview) with action dependencies, development 2.11.0 | `forge lint` clean; deploy and manifest validation accepted. Agent use of the skills not yet observed | 2026-12-16 |
 | Installed scopes | `read:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app` | 2026-12-15 |
 
 ## Observations
