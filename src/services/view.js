@@ -9,6 +9,7 @@ import { canonicalize } from '../domain/canonical.js';
 import { hashOf } from '../domain/canonical.js';
 import { touchedEvents } from '../domain/ids.js';
 import { anchorsOf } from '../authz/oracle.js';
+import { ImpasseError } from '../store/errors.js';
 
 /**
  * @param {ReturnType<import('../authz/oracle.js').createOracle>} oracle
@@ -26,6 +27,9 @@ export async function visibleModel(oracle, principal, model, opts = {}) {
     if (a) anchors.add(a);
   }
   const seen = await oracle.visible(principal, [...anchors]);
+  // A product that cannot be asked (not connected, failing) must not look like an
+  // empty one: refuse, rather than answer without its commitments.
+  if (oracle.errors > 0) throw new ImpasseError('SOURCE_AUTH_UNAVAILABLE', "Impasse couldn't check your access to Jira or Confluence, so nothing is shown. Check that both are connected and try again.");
   const eventOk = new Map();
   for (const e of model.events) {
     const a = taskAnchor(e);
@@ -59,7 +63,7 @@ export async function withDetails(store, commitments) {
   const details = await getMany(store, 'commitment', commitments.map((c) => c.id));
   return commitments.map((c, i) => {
     const d = details[i];
-    return d ? { ...c, owner: d.owner, source: d.source, label: d.label } : c;
+    return d ? { ...c, owner: d.owner, source: d.source, label: d.label, ...(d.unavailable ? { unavailable: true } : {}) } : c;
   });
 }
 

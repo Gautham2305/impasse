@@ -32,6 +32,7 @@ const action = (key) => async (/** @type {any} */ payload, /** @type {any} */ co
       payloadContextKeys: Object.keys(payload?.context ?? {}).sort(), asUserStatus: await asUserProbeStatus(),
       // Which product installation served the call (each has its own storage). No ids.
       installProduct: String(context?.installContext ?? '').split('::')[0],
+      installationId: String(context?.installation?.ari?.installationId ?? context?.installation ?? '').split('/').pop(),
     });
   }
   return out;

@@ -48,7 +48,7 @@ export function buildManifest({ appId, harness = false, confluenceTestData = fal
           filter: { ignoreSelf: true },
         },
         // ignoreSelf is Jira-only (forge lint); the handler drops selfGenerated Confluence events itself.
-        { key: 'impasse-confluence-events', function: 'fn-events', events: ['avi:confluence:updated:page'] },
+        { key: 'impasse-confluence-events', function: 'fn-events', events: ['avi:confluence:updated:page', 'avi:confluence:trashed:page', 'avi:confluence:deleted:page'] },
       ],
       consumer: [
         { key: 'impasse-work-consumer', queue: 'impasse-work', function: 'fn-work' },
@@ -85,6 +85,8 @@ export function buildManifest({ appId, harness = false, confluenceTestData = fal
     permissions: { scopes: ['read:jira-work', 'write:jira-work', 'read:page:confluence', 'read:confluence-content.summary', 'storage:app', ...testDataScopes] },
     app: {
       ...(appId ? { id: appId } : {}),
+      // One installation, one storage and one ledger across both products.
+      compatibility: { jira: { required: true }, confluence: { required: false } },
       rovo: { tag: 'impasse', description: 'Prove whether Jira and Confluence commitments can all hold; negotiate a way out.', keywords: ['commitments', 'feasibility', 'deadlines', 'negotiation'] },
       runtime: { name: 'nodejs24.x', memoryMB: 512, architecture: 'arm64' },
       storage: {

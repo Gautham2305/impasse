@@ -14,7 +14,7 @@ import { TxnConflictError } from '../store/errors.js';
 export const SYNC_BATCH_MAX = 17; // 25 − head − journal − fence − headroom (A5)
 
 /**
- * @typedef {{cid:string, commitment?:any, event?:any[], deleted?:boolean, value?:any, ownerId?:string|null, fingerprint?:string, contextHash?:string, sourceVersion?:number|string}} SourceUpdate
+ * @typedef {{cid:string, commitment?:any, event?:any[], deleted?:boolean, value?:any, ownerId?:string|null, fingerprint?:string, contextHash?:string, sourceVersion?:number|string, unavailable?:boolean}} SourceUpdate
  */
 
 /**
@@ -48,7 +48,21 @@ export async function applyUpdates(deps, updates, o = {}) {
       // Older-or-equal source versions are no-ops (events are hints; ordering by version).
       if (u.sourceVersion !== undefined && d.sourceVersion !== null && d.sourceVersion !== undefined && compareVersion(u.sourceVersion, d.sourceVersion) <= 0) continue;
       const next = { ...d };
+      // The value stays in force, but nothing may treat it as current until the
+      // source is read again. A new revision, like every change to a record.
+      if (u.unavailable) {
+        if (!d.unavailable) {
+          next.unavailable = true;
+          next.rev = d.rev + 1;
+          byId.set(u.cid, headOf(next));
+          ops.push(detailOp(next, d.rev));
+          changed.push(u.cid);
+        }
+        continue;
+      }
       let material = false;
+      const restored = !!d.unavailable;
+      delete next.unavailable;
       if (u.deleted) {
         if (d.status !== 'SOURCE_DELETED') {
           next.status = 'SOURCE_DELETED';
@@ -81,7 +95,7 @@ export async function applyUpdates(deps, updates, o = {}) {
         }
       }
       if (u.sourceVersion !== undefined) next.sourceVersion = u.sourceVersion;
-      if (!material) continue;
+      if (!material && !restored) continue;
       next.rev = d.rev + 1;
       next.observedAt = deps.now();
       byId.set(u.cid, headOf(next));

@@ -42,7 +42,7 @@ const RESTRICTED_LIMIT = { limit: 5, windowMs: 3600_000 };
 
 /**
  * @typedef {{store:any, now:()=>number, oracle:ReturnType<import('../authz/oracle.js').createOracle>,
- *   refreshSources?: (cids:string[]) => Promise<void>, sleep?: (ms:number)=>Promise<void>,
+ *   refreshSources?: (cids:string[]) => Promise<void|{unavailable?:string[]}>, sleep?: (ms:number)=>Promise<void>,
  *   push?: (key:string) => Promise<void>}} Deps
  * @typedef {{ok:boolean, code:string, [k:string]:any}} Outcome  fields depend on the code (proposalId, state, receiptId, summary, …)
  */
@@ -401,7 +401,10 @@ export async function accept(deps, principal, input) {
     const head0 = await readHead(deps.store);
     const byId = new Map(head0.commitments.map((c) => [c.id, c]));
     const touched = p0.changes.flatMap((/** @type {any} */ c) => (c.op === 'add' ? touchedEvents(c.commitment) : byId.has(c.cid) ? touchedEvents(/** @type {any} */ (byId.get(c.cid))) : []));
-    await deps.refreshSources(cidsInComponentsOf(head0, touched));
+    const read = await deps.refreshSources(cidsInComponentsOf(head0, touched));
+    if (read?.unavailable?.length) {
+      return { ok: false, code: 'SOURCE_UNAVAILABLE', state: p0.state, summary: "Impasse couldn't check some of the sources involved, so nothing was accepted. Check that Jira and Confluence are connected and that Impasse can read them.", ...AUTHORITATIVE };
+    }
   }
 
   const out = await mutate(

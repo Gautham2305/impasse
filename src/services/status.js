@@ -52,7 +52,10 @@ export async function scopeStatus(deps, principal, scopeId) {
   const vm = await visibleModel(deps.oracle, principal, head, { onlyCids: membersOf(scope, head) });
   const model = { events: vm.model.events, commitments: await withDetails(deps.store, vm.model.commitments) };
   const g = compile(model);
-  const missing = (scope.invalid ?? []).map((/** @type {any} */ x) => x.ref);
+  const missing = [
+    ...(scope.invalid ?? []).map((/** @type {any} */ x) => x.ref),
+    ...model.commitments.filter((/** @type {any} */ c) => c.unavailable).map((/** @type {any} */ c) => c.source?.ref ?? c.id),
+  ];
   const v = analyze(g, { missingSources: missing });
   const summary = summarize(g, v);
   let options = [];

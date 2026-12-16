@@ -23,7 +23,7 @@ export const OPEN_POLL_MS = 300_000;
 /**
  * A product event says a source may have changed. Triggers are hints: the job
  * re-reads the current source; older or equal versions are no-ops in sync.
- * @param {any} deps @param {{anchor:string, version:string|number}} hint @param {(key:string, delay?:number)=>Promise<void>} push
+ * @param {any} deps @param {{anchor:string, version:string|number, deleted?:boolean}} hint @param {(key:string, delay?:number)=>Promise<void>} push
  */
 export async function onSourceHint(deps, hint, push) {
   if (!/^[ip]:\d{1,20}$/.test(hint.anchor)) return { ignored: 'bad_anchor' };
@@ -31,7 +31,7 @@ export async function onSourceHint(deps, hint, push) {
   const cids = head.commitments.filter((c) => (c.src ?? '').split(',').includes(hint.anchor)).map((c) => c.id);
   if (cids.length === 0) return { ignored: 'not_tracked' };
   const key = `sync:${hint.anchor}:${String(hint.version).slice(0, 24)}`;
-  const r = await enqueue(deps.store, { key, type: 'refresh', payload: { cids: cids.slice(0, 200) }, now: deps.now() });
+  const r = await enqueue(deps.store, { key, type: 'refresh', payload: { cids: cids.slice(0, 200), ...(hint.deleted ? { deletedAnchors: [hint.anchor] } : {}) }, now: deps.now() });
   if (r.created) await push(key);
   return { enqueued: r.created, key };
 }
@@ -64,7 +64,7 @@ export async function runJob(deps, key, push) {
   if (!c) return { skipped: true };
   try {
     if (c.job.type === 'refresh') {
-      const r = await refreshSources(deps, c.job.payload.cids, { claim: c });
+      const r = await refreshSources(deps, c.job.payload.cids, { claim: c, deletedAnchors: c.job.payload.deletedAnchors });
       if (!r.finishedJob) await complete(deps.store, c, [], { now: deps.now() });
       return { done: true, changed: r.changed };
     }

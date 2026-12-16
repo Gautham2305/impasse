@@ -59,7 +59,7 @@ test('product events become hints only for the sources they name; the app\'s own
   const h = events.hintsFromEvent;
   assert.deepEqual(h({ eventType: 'avi:jira:updated:issue', issue: { id: 7, fields: { updated: '2026-12-16T00:00:00.000Z' } } }), [{ anchor: 'i:7', version: Date.parse('2026-12-16T00:00:00.000Z') }]);
   assert.deepEqual(h({ eventType: 'avi:jira:created:issuelink', issueLink: { id: 1, sourceIssueId: 2, destinationIssueId: 3 } }).map((x) => x.anchor), ['i:2', 'i:3']);
-  assert.deepEqual(h({ eventType: 'avi:confluence:trashed:page', content: { id: '9', type: 'page', version: { number: 4 } } }), [{ anchor: 'p:9', version: '4:trashed' }]);
+  assert.deepEqual(h({ eventType: 'avi:confluence:trashed:page', content: { id: '9', type: 'page', version: { number: 4 } } }), [{ anchor: 'p:9', version: '4:trashed', deleted: true }]);
   assert.deepEqual(h({ eventType: 'avi:confluence:updated:page', content: { id: '9', type: 'blogpost' } }), []);
   assert.deepEqual(h({ eventType: 'avi:jira:updated:issue', selfGenerated: true, issue: { id: 7 } }), []);
   assert.deepEqual(h(undefined), []);

@@ -127,7 +127,7 @@ export function checkFreshness(body, current) {
   let unknown = false;
   for (const c of body.commitments) {
     const d = current.get(c.id);
-    if (d === undefined || d === null) {
+    if (d === undefined || d === null || d.unavailable) {
       unknown = true;
       continue;
     }

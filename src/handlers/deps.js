@@ -29,7 +29,7 @@ export function makeDeps({ accountId, channel }) {
     jira: { asUserSearch, asUserDateFields },
     confluence: { asUserReadPages },
     refreshSources: async (/** @type {string[]} */ cids) => {
-      await refreshSources(base, cids);
+      return refreshSources(base, cids);
     },
   };
 }

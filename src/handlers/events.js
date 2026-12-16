@@ -22,7 +22,9 @@ export function hintsFromEvent(e) {
   const type = String(e?.eventType ?? '');
   if (e?.selfGenerated === true) return [];
   if (type.startsWith('avi:jira:') && type.endsWith(':issue') && e.issue?.id) {
-    return [{ anchor: `i:${e.issue.id}`, version: Date.parse(e.issue.fields?.updated ?? '') || Date.now() }];
+    // A delete event is the only proof an issue is gone: a failed read is not.
+    const deleted = type === 'avi:jira:deleted:issue';
+    return [{ anchor: `i:${e.issue.id}`, version: deleted ? 'deleted' : Date.parse(e.issue.fields?.updated ?? '') || Date.now(), ...(deleted ? { deleted } : {}) }];
   }
   if (type.startsWith('avi:jira:') && type.endsWith(':issuelink')) {
     const l = e.issueLink ?? {};
@@ -30,7 +32,9 @@ export function hintsFromEvent(e) {
     return ids.map((id) => ({ anchor: `i:${id}`, version: `${type}:${l.id ?? ''}:${Date.now()}` }));
   }
   if (type.startsWith('avi:confluence:') && e.content?.id && e.content?.type === 'page') {
-    return [{ anchor: `p:${e.content.id}`, version: `${e.content.version?.number ?? 0}:${type.split(':')[2]}` }];
+    const action = type.split(':')[2];
+    const deleted = action === 'trashed' || action === 'deleted';
+    return [{ anchor: `p:${e.content.id}`, version: `${e.content.version?.number ?? 0}:${action}`, ...(deleted ? { deleted } : {}) }];
   }
   return [];
 }

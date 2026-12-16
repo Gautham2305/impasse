@@ -28,6 +28,8 @@ export async function revalidate(deps, receiptId) {
   const ids_ = rec.body.commitments.map((/** @type {any} */ c) => c.id);
   (await getMany(deps.store, 'commitment', ids_)).forEach((d, i) => current.set(ids_[i], d ?? null));
   const fresh = checkFreshness(rec.body, current);
+  // Never re-issue or break a receipt while one of its sources cannot be read.
+  if ([...current.values()].some((d) => d?.unavailable)) return { status: 'UNKNOWN' };
   if (fresh.status !== 'STALE') return { status: fresh.status };
 
   const state = await readHead(deps.store);

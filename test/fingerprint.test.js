@@ -67,7 +67,7 @@ test('issue deleted → SOURCE_DELETED; macro removed from page → SOURCE_DELET
   const t = await w.store.get('commitment', textCid);
   assert.equal(t.status, 'UNCONFIRMED', 'changed context returns a confirmed reading to unconfirmed');
   // Whole issue gone.
-  await refreshSources({ ...w.deps('app'), readIssues: async () => [jiraIssue('2', 'LEGAL-2', {})], readPages: async () => [edited] }, ['j:1:due'], { scope });
+  await refreshSources({ ...w.deps('app'), readIssues: async () => [jiraIssue('2', 'LEGAL-2', {})], readPages: async () => [edited] }, ['j:1:due'], { scope, deletedAnchors: ['i:1'] });
   assert.equal((await w.store.get('commitment', 'j:1:due')).status, 'SOURCE_DELETED');
   // Page trashed.
   await refreshSources({ ...w.deps('app'), readIssues: async () => keyed, readPages: async () => [{ ...edited, status: 'trashed' }] }, [textCid], { scope });

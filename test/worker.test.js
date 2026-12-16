@@ -27,7 +27,8 @@ test('duplicate hints for the same source version run once; untracked anchors ar
 
 test('a failing job backs off and is re-pushed with a delay; the sweep revalidates active receipts', async () => {
   const w = world();
-  await seedAtlas(w);
+  // This test is about Jira re-reads; an unreadable page would rightly make the receipt UNKNOWN (fail-closed.test.js).
+  await seedAtlas(w, { mutateModel: (m) => { for (const c of m.commitments) if (c.source?.type === 'confluence-macro') c.source.type = 'sample'; } });
   const pushed = [];
   const push = async (k, delay) => pushed.push([k, delay ?? 0]);
   const d = w.deps('app');

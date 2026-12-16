@@ -30,6 +30,7 @@ import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 import { liveCommentCheck } from '../services/notify.js';
 import { searchDiagnosis, l13Journey, l16Prepare, l16Verify, l5Race, l7Writeback, l11Fallback } from './harness-live.js';
 import { overlapChecks, performanceChecks } from './harness-scenarios.js';
+import { inventory } from './harness-inventory.js';
 
 const out = (/** @type {Record<string, unknown>} */ o) => console.log(JSON.stringify({ harness: true, ...o }));
 
@@ -279,11 +280,22 @@ async function l1x(/** @type {string} */ step, /** @type {string} */ run, /** @t
 }
 
 /** Consumer for long harness steps. Pushed only by the gated web trigger; re-checks the env gate. */
-export async function devHarnessWork(/** @type {any} */ event) {
+export async function devHarnessWork(/** @type {any} */ event, /** @type {any} */ context) {
   if (process.env.IMPASSE_DEV_HARNESS !== '1') return;
   const which = String(event?.body?.which ?? '');
   const run = String(event?.body?.run ?? '');
   if (!/^[a-z0-9]{4,16}$/.test(run)) return;
+  if (which === 'inv') {
+    // Each installation has its own storage, so this reports the one that ran it.
+    const installProduct = String(context?.installContext ?? '').split('::')[0];
+    const installationId = String(context?.installation?.ari?.installationId ?? context?.installation ?? '').split('/').pop();
+    const i = await inventory(createForgeStore({}));
+    out({ check: 'inventory', run, installProduct, installationId, ledger: i.ledger, keys: i.keys, counts: i.counts });
+    for (const sc of i.scopes) out({ check: 'inventory_scope', run, ...sc });
+    for (const p of i.proposals) out({ check: 'inventory_proposal', run, ...p });
+    for (const r of i.receipts) out({ check: 'inventory_receipt', run, ...r });
+    out({ check: 'inventory_end', run, installProduct });
+  }
   if (which === 'l1') await l1(run);
   if (which === 'l1x-prep') await l1x('prep', run, 0);
   if (which === 'rec') await timed('live_recovery', () => recoveryChecks(makeStore(`rec${run}`), { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }));
@@ -336,7 +348,7 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
-  if (['l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
+  if (['inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
   if (which === 'l16v') {
     const proposalId = /^prop:[0-9A-Z]{26}$/.test(q('prop')) ? q('prop') : '';
     const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';
