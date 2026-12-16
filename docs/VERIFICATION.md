@@ -24,8 +24,17 @@ The in-memory store used by `npm test` is **not** evidence of Forge guarantees.
 | S5 | Custom UI + `@atlaskit` under default CSP, eligibility, bundle size | Pass | Not run | — | — |
 | S7 | Restricted issue and page hidden from a second user | Hidden | Not run (needs second account) | — | — |
 
-Note on S1 scope: these checks exercise CE transaction semantics directly. **L1** (concurrent accepts through
-the ledger code path, across invocations) is still required before the "linearizable ledger" claim is made.
+Note on S1 scope: these checks exercise CE transaction semantics directly. L1 below exercises the ledger code path.
+
+## Live tests
+
+| ID | Test | Pass condition | Measured | Evidence | Date |
+|---|---|---|---|---|---|
+| L1 | 20 pairwise-conflicting agent accepts **across 20 separate invocations** (parallel web-trigger calls), real ledger code on Forge CE (isolated key namespace) | One kind wins; other refused; ledger feasible; journal contiguous | **PASS**: 10 OK (all kind X), 10 CONFLICTED (all kind Y), head v11, journal contiguous, nothing beyond head, ledger HOLDS; every accept decided in 1 round | `evidence/l1-2026-12-16.jsonl` | 2026-12-16 |
+| L1 | Same, 20 accepts under `Promise.all` **in one invocation** | Same, plus duplicate accepts idempotent | First run **FAIL** (safety held: only X accepted, ledger HOLDS, journal contiguous; but 3 accepts surfaced a raw `TRANSACTION_CONFLICT` error and 3 thrown `BUSY_RETRY` were not retried). Fixed: `TRANSACTION_CONFLICT` classified as a retryable conflict (all writes CAS-guarded). Re-run **PASS**: 10 OK, 10 CONFLICTED, head v11, journal contiguous, max 2 rounds; 20 duplicate accepts of a winner returned the same receipt, head unchanged | same | 2026-12-16 |
+
+Scope of the L1 claim: linearizable accepts through one installation's ledger head under the load above
+(20 concurrent writers). Throughput limits beyond that are not measured.
 
 ## Platform observations
 
@@ -35,6 +44,9 @@ the ledger code path, across invocations) is still required before the "lineariz
 | Runs on Atlassian eligibility (development deploys 2.0.0, 2.1.0, 2.2.0) | Reported eligible by `forge deploy` | 2026-12-15 |
 | Hourly `scheduledTrigger` sweep runs on both installations (Jira, Confluence) | Sweep log lines present, `swept:0` | 2026-12-16 |
 | Installed products | Jira and Confluence (development, one-atlas-shxs) | 2026-12-16 |
+| CE key pattern | Keys must match `[a-zA-Z0-9:._ -#]`; `~` rejected with `INVALID_KEY` 400 | 2026-12-16 |
+| Concurrent CE transactions in one invocation | Can fail with code `TRANSACTION_CONFLICT` (in addition to `CONDITIONAL_CHECK_FAILED`) | 2026-12-16 |
+| Custom UI global page (static CSS + tokens, no custom CSP), development 2.5.0–2.8.0 | Reported eligible for Runs on Atlassian by `forge deploy` | 2026-12-16 |
 | Installed scopes | `read:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app` | 2026-12-15 |
 
 ## Observations
