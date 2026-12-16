@@ -13,9 +13,12 @@ import { refreshSources } from './fingerprint.js';
 import { revalidate } from './revalidate.js';
 import { expireProposals } from './negotiation.js';
 import { runNotify } from './notify.js';
+import { membersOf } from './view.js';
 
 export const LEASE_MS = 120_000;
 const HOUR = 3_600_000;
+/** Opening a scope re-reads its sources at most once per this window. */
+export const OPEN_POLL_MS = 300_000;
 
 /**
  * A product event says a source may have changed. Triggers are hints: the job
@@ -29,6 +32,25 @@ export async function onSourceHint(deps, hint, push) {
   if (cids.length === 0) return { ignored: 'not_tracked' };
   const key = `sync:${hint.anchor}:${String(hint.version).slice(0, 24)}`;
   const r = await enqueue(deps.store, { key, type: 'refresh', payload: { cids: cids.slice(0, 200) }, now: deps.now() });
+  if (r.created) await push(key);
+  return { enqueued: r.created, key };
+}
+
+/**
+ * Poll-on-open (blueprint §5.6, §9.2): someone opened a scope, so queue one
+ * background re-read of its sources. Covers changes no event reported. The
+ * caller must already have passed the scope's visibility check.
+ * @param {any} deps @param {string} scopeId @param {(key:string, delay?:number)=>Promise<void>} push
+ */
+export async function pollOnOpen(deps, scopeId, push) {
+  const scope = await deps.store.get('scope', scopeId);
+  if (!scope) return { enqueued: false };
+  const head = await readHead(deps.store);
+  const members = membersOf(scope, head);
+  const cids = head.commitments.filter((c) => members.has(c.id) && c.src).map((c) => c.id);
+  if (cids.length === 0) return { enqueued: false };
+  const key = `sync:open:${scopeId}:${Math.floor(deps.now() / OPEN_POLL_MS)}`;
+  const r = await enqueue(deps.store, { key, type: 'refresh', payload: { cids: cids.slice(0, 600) }, now: deps.now() });
   if (r.created) await push(key);
   return { enqueued: r.created, key };
 }

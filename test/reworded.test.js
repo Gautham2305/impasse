@@ -7,6 +7,7 @@ import { applyUpdates } from '../src/services/sync.js';
 import { refreshSources } from '../src/services/fingerprint.js';
 import { membersOf } from '../src/services/view.js';
 import { readHead } from '../src/store/ledger.js';
+import { pollOnOpen, runJob, OPEN_POLL_MS } from '../src/services/worker.js';
 
 const keys = new Map([['PLAT-1', '1'], ['PLAT-2', '2']]);
 const page = (version, sentence) => ({ id: '900', version, status: 'current', ownerId: 'policy-owner', adf: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: sentence }] }] } });
@@ -44,4 +45,20 @@ test('a removed rule, or an unrelated new one, adds nothing', async () => {
   const { readings, read } = await setup();
   await read(2, 'PLAT-2 starts no earlier than 8 January 2027.');
   assert.deepEqual(await readings(), [[10, 'SOURCE_DELETED']]);
+});
+
+test('opening a scope queues one re-read per window, which picks up a change no event reported', async () => {
+  const { w, first, readings } = await setup();
+  await w.store.transact([{ op: 'set', entity: 'scope', key: 'scope:p', value: { id: 'scope:p', rev: 1, ownerId: 'x', name: 'p', members: [first], definition: { projects: [], pages: [] }, lastReceiptHash: null } }]);
+  const queued = [];
+  const push = async (k) => queued.push(k);
+  const at = 1_000 * OPEN_POLL_MS;
+  const deps = { ...w.deps('app'), now: () => at, readIssues: async () => ['1', '2'].map((id) => ({ id, key: `PLAT-${id}`, fields: { summary: 's', issuelinks: [], updated: '2026-12-16T00:00:00.000Z' } })), readPages: async () => [page(2, rule(12))] };
+  assert.equal((await pollOnOpen(deps, 'scope:p', push)).enqueued, true);
+  assert.equal((await pollOnOpen(deps, 'scope:p', push)).enqueued, false, 'same window');
+  assert.equal(queued.length, 1);
+  await runJob(deps, queued[0], push);
+  assert.deepEqual(await readings(), [[10, 'SOURCE_DELETED'], [12, 'UNCONFIRMED']]);
+  assert.equal((await pollOnOpen({ ...deps, now: () => at + OPEN_POLL_MS }, 'scope:p', push)).enqueued, true, 'next window');
+  assert.equal((await pollOnOpen(deps, 'scope:none', push)).enqueued, false);
 });

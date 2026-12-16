@@ -11,6 +11,7 @@ import { makeDeps, accountIdOf, log } from './deps.js';
 import { ImpasseError } from '../store/errors.js';
 import { discoverPreview, createScope } from '../services/discover.js';
 import { scopeStatus } from '../services/status.js';
+import { pollOnOpen } from '../services/worker.js';
 import { approvalView, withdraw, propose } from '../services/negotiation.js';
 import { relaxedValue } from '../domain/compile.js';
 import { readHead } from '../store/ledger.js';
@@ -50,7 +51,12 @@ for (const t of TOOLS) {
 
 ui('sample-status', async () => sampleStatus());
 ui('sample-simulate', async (_d, _w, i) => sampleSimulate(i.relax ?? {}));
-ui('scope-full', async (d, who, i) => scopeStatus(d, who, String(i.scopeId ?? '')));
+ui('scope-full', async (d, who, i) => {
+  const scopeId = String(i.scopeId ?? '');
+  const view = await scopeStatus(d, who, scopeId); // NOT_FOUND here: nothing is queued
+  if (d.push) await pollOnOpen(d, scopeId, d.push).catch(() => log({ event: 'open_poll_failed' }));
+  return view;
+});
 ui('discover-preview', async (d, _who, i) => {
   const p = await discoverPreview(d, i);
   return { counts: p.counts, projects: p.projects, attention: p.attention.slice(0, 20), invalid: p.invalid.slice(0, 20) };

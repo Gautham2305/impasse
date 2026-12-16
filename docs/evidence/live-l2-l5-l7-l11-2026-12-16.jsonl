@@ -1,0 +1,35 @@
+{"harness":true,"check":"live_l2_control","ok":true,"ms":2598,"pass":true,"withS2":false,"state":"ACCEPTED","namesScope2Commitment":false,"review":9,"approvers":2}
+{"harness":true,"check":"live_l2_overlap","ok":true,"ms":1506,"pass":true,"withS2":true,"state":"CONFLICTED","namesScope2Commitment":true,"review":7,"approvers":2}
+{"harness":true,"check":"live_l5_step","run":"l51797439299","step":"create issue Build","ok":true,"key":"PLAT-33519"}
+{"harness":true,"check":"live_l5_step","run":"l51797439299","step":"create issue Release","ok":true,"key":"PLAT-33520"}
+{"harness":true,"check":"live_l5_step","run":"l51797439299","step":"link Build blocks Release","ok":true}
+{"harness":true,"check":"live_l5_step","run":"l51797439299","step":"discovery preview","ok":true,"counts":{"issues":2,"commitments":3,"needConfirmation":0,"couldNotRead":0}}
+{"harness":true,"check":"live_l5_step","run":"l51797439299","step":"source edited between fingerprint check and commit","ok":true,"status":204}
+{"harness":true,"check":"live_l5_step","run":"l51797439299","step":"accepted on the pre-edit source (the documented window)","ok":true,"validBeforeSweep":true}
+{"harness":true,"check":"live_l5_step","run":"l51797439299","step":"one sweep later the receipt is no longer valid","ok":true,"status":{"integrity":"VALID","math":"PROVEN","authorization":"APPROVED","needsReapprovalFrom":[],"freshness":"STALE","staleBecause":[{"cid":"j:66442:due","reason":"CHANGED","from":"2027-03-08","to":"2027-03-12"}],"lifecycle":"SUPERSEDED","supersededBy":"rcpt:01M9ZVPMFNGDW43F8M9ZKWQEYV","writeBack":"NOT_REQUESTED","valid":false},"statusLine":"Superseded by a newer receipt","scheduled":1,"sourceValueNow":"2027-03-12"}
+{"harness":true,"check":"live_l5","ms":10564,"run":"l51797439299","ok":true,"stepsRun":7}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"create issue Build","ok":true,"key":"PLAT-33521"}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"create issue Release","ok":true,"key":"PLAT-33522"}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"link Build blocks Release","ok":true}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"discovery preview","ok":true,"counts":{"issues":2,"commitments":3,"needConfirmation":0,"couldNotRead":0}}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"accept 2027-03-08","ok":true,"state":"ACCEPTED","code":"OK","summary":null}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"(a) ambiguous response resolved by read-back","ok":true,"fields":[{"cid":"j:66444:due","state":"APPLIED","reason":"CONFIRMED_BY_READ_BACK"}],"writes":1}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"accept 2027-03-09","ok":true,"state":"ACCEPTED","code":"OK","summary":null}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"(b) failed read-back stays AMBIGUOUS, then APPLIED with no second write","ok":true,"first":{"cid":"j:66444:due","state":"AMBIGUOUS","reason":"READ_BACK_FAILED"},"second":{"cid":"j:66444:due","state":"APPLIED","reason":"ALREADY_SET"},"writes":1}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"accept 2027-03-10","ok":true,"state":"ACCEPTED","code":"OK","summary":null}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"(c) crash after write: held during the lease, then APPLIED with no second write","ok":true,"held":{"cid":"j:66444:due","state":"APPLYING"},"retried":{"cid":"j:66444:due","state":"APPLIED","reason":"ALREADY_SET"},"writes":1}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"accept 2027-03-11","ok":true,"state":"ACCEPTED","code":"OK","summary":null}
+{"harness":true,"check":"live_l7_step","run":"l71797439361","step":"(d) changed since accept: CONFLICT and the value is left alone","ok":true,"fields":[{"cid":"j:66444:due","state":"CONFLICT","reason":"CHANGED_SINCE_ACCEPT"}],"writes":0}
+{"harness":true,"check":"live_l7","ms":20448,"run":"l71797439361","ok":true,"stepsRun":12}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"create issue Build","ok":true,"key":"PLAT-33523"}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"create issue Release","ok":true,"key":"PLAT-33524"}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"link Build blocks Release","ok":true}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"test space","ok":true,"spaceKey":"EO"}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"create page","ok":true,"pageId":"5341185"}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"discovery preview","ok":true,"counts":{"issues":2,"commitments":5,"needConfirmation":2,"couldNotRead":0}}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"receipt covering the page reading","ok":true,"state":"ACCEPTED","days":10}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"page edited 10 ΓåÆ 12 days","ok":true,"status":200}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"opening the scope alone (poll-on-open)","ok":true,"pickedUp":false}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"sweep records the reworded rule as an unconfirmed replacement","ok":true,"days":12,"reading":"UNCONFIRMED","status":{"integrity":"VALID","math":"PROVEN","authorization":"APPROVED","needsReapprovalFrom":[],"freshness":"STALE","staleBecause":[{"cid":"t:page:5341185:18911649978d:R","reason":"CHANGED","from":"2027-01-08","to":"2027-01-08"},{"cid":"t:page:5341185:6641d6f47a14:P","reason":"SOURCE_DELETED"}],"lifecycle":"SUPERSEDED","supersededBy":"rcpt:01M9ZVTGD12JX6Y5816XY05EP0","writeBack":"NOT_REQUESTED","valid":false},"statusLine":"Superseded by a newer receipt","scheduled":1}
+{"harness":true,"check":"live_l11_step","run":"l111797439422","step":"scope view includes the replacement","ok":true,"feasibility":"HOLDS","headline":"Holds ┬╖ conditional on 2 readings","gapDays":null,"promised":null,"earliestProvable":null,"dependsOnUnconfirmed":2,"proofs":[]}
+{"harness":true,"check":"live_l11","ms":14420,"run":"l111797439422","ok":true,"stepsRun":11}
