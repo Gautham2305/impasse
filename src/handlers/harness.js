@@ -225,7 +225,7 @@ async function l1Accept(/** @type {(p:string)=>any} */ deps, /** @type {any} */ 
 
 /** One invocation: 20 accepts under Promise.all, then 20 duplicate accepts of one winner. */
 async function l1(/** @type {string} */ run) {
-  const ns = `l1-${run}`;
+  const ns = `l1${run}`;
   const t0 = Date.now();
   try {
     const props = await l1Prepare(ns);
@@ -244,7 +244,7 @@ async function l1(/** @type {string} */ run) {
 
 /** Across invocations: prep, then one web-trigger invocation per accept, then check. */
 async function l1x(/** @type {string} */ step, /** @type {string} */ run, /** @type {number} */ k) {
-  const ns = `l1x-${run}`;
+  const ns = `l1x${run}`;
   const t0 = Date.now();
   try {
     if (step === 'prep') {

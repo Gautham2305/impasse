@@ -59,13 +59,13 @@ export function encode(entity, value) {
 /** @param {any} stored */
 export const decode = (stored) => (stored === null || stored === undefined ? undefined : stored.d);
 
-/** Key isolation for live tests: every key gets `<ns>~`; index results are filtered to the namespace. */
-export const nsKey = (/** @type {string|undefined} */ ns, /** @type {string} */ key) => (ns ? `${ns}~${key}` : key);
-export const fromNsKey = (/** @type {string|undefined} */ ns, /** @type {string} */ key) => (ns ? (key.startsWith(`${ns}~`) ? key.slice(ns.length + 1) : null) : key);
+/** Key isolation for live tests: every key gets `<ns>:` (CE keys allow only [a-zA-Z0-9:._ -#], measured 2026-12-16); index results are filtered to the namespace. */
+export const nsKey = (/** @type {string|undefined} */ ns, /** @type {string} */ key) => (ns ? `${ns}:${key}` : key);
+export const fromNsKey = (/** @type {string|undefined} */ ns, /** @type {string} */ key) => (ns ? (key.startsWith(`${ns}:`) ? key.slice(ns.length + 1) : null) : key);
 
 /** @param {{log?: (x:any)=>void, ns?: string}} [opts] */
 export function createForgeStore({ log = (/** @type {any} */ _x) => {}, ns = undefined } = {}) {
-  if (ns !== undefined && !/^[a-z0-9-]{1,40}$/.test(ns)) throw new Error('bad namespace');
+  if (ns !== undefined && !/^[a-z0-9]{1,40}$/.test(ns)) throw new Error('bad namespace');
   const k = (/** @type {string} */ key) => nsKey(ns, key);
   return {
     kind: 'forge',

@@ -36,9 +36,9 @@ test('condition-failure classification is conservative', () => {
 test('live-test namespaces isolate keys and filter index results', async () => {
   const { nsKey, fromNsKey } = await import('../src/store/forge.js');
   assert.equal(nsKey(undefined, 'head'), 'head');
-  assert.equal(nsKey('l1-abc', 'head'), 'l1-abc~head');
-  assert.equal(fromNsKey('l1-abc', 'l1-abc~jrn:1'), 'jrn:1');
-  assert.equal(fromNsKey('l1-abc', 'head'), null);
-  assert.equal(fromNsKey('l1-abc', 'l1-abd~head'), null);
+  assert.equal(nsKey('l1abc', 'head'), 'l1abc:head');
+  assert.equal(fromNsKey('l1abc', 'l1abc:jrn:1'), 'jrn:1');
+  assert.equal(fromNsKey('l1abc', 'head'), null);
+  assert.equal(fromNsKey('l1abc', 'l1abd:head'), null);
   assert.equal(fromNsKey(undefined, 'head'), 'head');
 });
