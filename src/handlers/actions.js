@@ -30,6 +30,8 @@ const action = (key) => async (/** @type {any} */ payload, /** @type {any} */ co
       event: 's2_probe', tool: key, channel, hasAccount: !!accountId,
       contextKeys: Object.keys(context ?? {}).sort(), principalKeys: Object.keys(context?.principal ?? {}).sort(),
       payloadContextKeys: Object.keys(payload?.context ?? {}).sort(), asUserStatus: await asUserProbeStatus(),
+      // Which product installation served the call (each has its own storage). No ids.
+      installProduct: String(context?.installContext ?? '').split('::')[0],
     });
   }
   return out;

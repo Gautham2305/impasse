@@ -9,6 +9,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ## Update 2026-12-16 (supersedes older statements below)
 
+- **BLOCKER (needs a developer decision):** Jira and Confluence are separate installations with separate ledgers; MCP is served by the Confluence one. See "Open blocker" in `docs/VERIFICATION.md`. L8 cannot pass until this is fixed.
 - Done: L16 read-back, TypeScript checking, owner-action UI, live L2, L5, L7, L11, L12 (see `docs/VERIFICATION.md`), reworded-rule fix, batched reads, poll-on-open.
 - Tests: 200 pass. Not done: visual validation; L8 (needs the developer's MCP client, or authorizing the "impasse" MCP server); S7, L3, L17 and L16 permission loss (need a second account); Rovo tool-calling re-measure; S3/S6 (LLM spend needs approval); independent audit; production deploy (needs authorization).
 - Poll-on-open is verified locally only: open a scope in the UI after changing a source and confirm the reading updates.
