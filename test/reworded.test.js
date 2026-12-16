@@ -8,6 +8,7 @@ import { refreshSources } from '../src/services/fingerprint.js';
 import { membersOf } from '../src/services/view.js';
 import { readHead } from '../src/store/ledger.js';
 import { pollOnOpen, runJob, OPEN_POLL_MS } from '../src/services/worker.js';
+import { issueCommitments } from '../src/services/surfaces.js';
 
 const keys = new Map([['PLAT-1', '1'], ['PLAT-2', '2']]);
 const page = (version, sentence) => ({ id: '900', version, status: 'current', ownerId: 'policy-owner', adf: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: sentence }] }] } });
@@ -61,4 +62,13 @@ test('opening a scope queues one re-read per window, which picks up a change no 
   assert.deepEqual(await readings(), [[10, 'SOURCE_DELETED'], [12, 'UNCONFIRMED']]);
   assert.equal((await pollOnOpen({ ...deps, now: () => at + OPEN_POLL_MS }, 'scope:p', push)).enqueued, true, 'next window');
   assert.equal((await pollOnOpen(deps, 'scope:none', push)).enqueued, false);
+});
+
+test('the issue panel still finds a scope through a reworded rule', async () => {
+  const { w, first, read } = await setup();
+  await w.store.transact([{ op: 'set', entity: 'scope', key: 'scope:p', value: { id: 'scope:p', rev: 1, ownerId: 'u', name: 'Policy plan', members: [first], definition: { projects: [], pages: [] }, lastReceiptHash: null } }]);
+  await w.store.transact([{ op: 'set', entity: 'settings', key: 'scope-index', value: { version: 1, ids: ['scope:p'] } }]);
+  await read(2, rule(12));
+  const out = await issueCommitments(w.deps('u'), 'u', '2');
+  assert.deepEqual(out.scopes.map((s) => s.name), ['Policy plan']);
 });

@@ -10,7 +10,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 ## Update 2026-12-16 (supersedes older statements below)
 
 - Done: L16 read-back, TypeScript checking, owner-action UI, live L2, L5, L7, L11, L12 (see `docs/VERIFICATION.md`), reworded-rule fix, batched reads, poll-on-open.
-- Not done: tests 183 of 200; visual validation; L8 (needs the developer's MCP client, or authorizing the "impasse" MCP server); S7, L3, L17 and L16 permission loss (need a second account); Rovo tool-calling re-measure; S3/S6 (LLM spend needs approval); independent audit; production deploy (needs authorization).
+- Tests: 200 pass. Not done: visual validation; L8 (needs the developer's MCP client, or authorizing the "impasse" MCP server); S7, L3, L17 and L16 permission loss (need a second account); Rovo tool-calling re-measure; S3/S6 (LLM spend needs approval); independent audit; production deploy (needs authorization).
 - Poll-on-open is verified locally only: open a scope in the UI after changing a source and confirm the reading updates.
 
 ## 1. Product and approved architecture (summary; details in BLUEPRINT)

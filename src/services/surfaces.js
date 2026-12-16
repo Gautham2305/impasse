@@ -8,7 +8,7 @@ import { statement } from '../domain/explain.js';
 import { sha256Hex } from '../domain/canonical.js';
 import { touchedEvents } from '../domain/ids.js';
 import { readHead } from '../store/ledger.js';
-import { visibleModel, CALLER_VISIBLE } from './view.js';
+import { visibleModel, membersOf, CALLER_VISIBLE } from './view.js';
 import { listScopes, scopeStatus } from './status.js';
 import { inbox } from './inbox.js';
 
@@ -18,10 +18,11 @@ export const macroCid = (/** @type {string} */ pageId, /** @type {string} */ loc
 /** Verdicts of the visible scopes that contain any of `cids` (at most 5 scopes). */
 async function scopesWith(/** @type {any} */ deps, /** @type {string} */ who, /** @type {Set<string>} */ cids) {
   const out = [];
+  const head = await readHead(deps.store);
   for (const s of await listScopes(deps, who)) {
     if (out.length >= 5) break;
     const full = await deps.store.get('scope', s.id);
-    if (!full?.members?.some((/** @type {string} */ m) => cids.has(m))) continue;
+    if (!full?.members || ![...membersOf(full, head)].some((m) => cids.has(m))) continue;
     const st = await scopeStatus(deps, who, s.id);
     out.push({ id: s.id, name: s.name, feasibility: st.verdict.feasibility, headline: st.verdict.headline });
   }

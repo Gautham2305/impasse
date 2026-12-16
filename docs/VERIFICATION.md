@@ -91,7 +91,7 @@ Scope of the L1 claim: linearizable accepts through one installation's ledger he
 | A reworded page rule was marked deleted and the new wording never recorded, so the plan could report "holds" without it | Replacement reading recorded as UNCONFIRMED and kept in the scope | Local and L11 live |
 | Poll-on-open (blueprint §5.6, §9.2) was not implemented | Opening a scope queues one source re-read per 5 minutes | Local only |
 
-`npm run verify` (typecheck, tests, secret scan): 183 tests pass, 0 fail. **AC1 asks for at least 200 tests: not met.**
+`npm run verify` (typecheck, tests, secret scan): 200 tests pass, 0 fail, which meets the AC1 test count. The issue panel and macro also lost a scope after a reworded rule; fixed, verified locally.
 
 The owner-action panel (confirm or dismiss readings, declare levers, mark a promise) is built and deployed to development, **not visually validated**.
 
