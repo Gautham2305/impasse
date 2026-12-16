@@ -4,6 +4,7 @@
  * from the caller-visible subgraph only. Hidden commitments are simply absent;
  * the H6 banner is always shown, whether or not anything is hidden.
  */
+import { getMany } from '../store/many.js';
 import { canonicalize } from '../domain/canonical.js';
 import { hashOf } from '../domain/canonical.js';
 import { touchedEvents } from '../domain/ids.js';
@@ -55,16 +56,11 @@ export async function visibleModel(oracle, principal, model, opts = {}) {
  * @param {any} store @param {any[]} commitments
  */
 export async function withDetails(store, commitments) {
-  const out = [];
-  for (let i = 0; i < commitments.length; i += 25) {
-    const chunk = commitments.slice(i, i + 25);
-    const details = await Promise.all(chunk.map((c) => store.get('commitment', c.id)));
-    chunk.forEach((c, j) => {
-      const d = details[j];
-      out.push(d ? { ...c, owner: d.owner, source: d.source, label: d.label } : c);
-    });
-  }
-  return out;
+  const details = await getMany(store, 'commitment', commitments.map((c) => c.id));
+  return commitments.map((c, i) => {
+    const d = details[i];
+    return d ? { ...c, owner: d.owner, source: d.source, label: d.label } : c;
+  });
 }
 
 /** The machine-readable basis fields every response carries (A4). */

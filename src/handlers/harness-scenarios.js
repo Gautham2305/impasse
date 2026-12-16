@@ -79,15 +79,19 @@ export function scaleModel(n) {
  * L12: timings on the Forge runtime for a plan of `n` issues. Visibility is a
  * static double, so product permission calls are NOT included in these times.
  * @param {(principal:string)=>any} deps
- * @param {{n?:number, rounds?:number, clock?:()=>number}} [o]
+ * @param {{n?:number, rounds?:number, clock?:()=>number, pauseMs?:number, phase?:(p:Record<string, unknown>)=>void}} [o]
  */
-export async function performanceChecks(deps, { n = 200, rounds = 20, clock = () => Date.now() } = {}) {
+export async function performanceChecks(deps, { n = 200, rounds = 20, clock = () => Date.now(), pauseMs = 0, phase = (/** @type {Record<string, unknown>} */ _p) => {} } = {}) {
+  // Forge meters reads and writes per minute, so measured phases can be spaced out.
+  const pause = () => new Promise((r) => setTimeout(r, pauseMs));
   const app = deps('app');
   const m = scaleModel(n);
   const updates = m.commitments.map((c, i) => ({ cid: c.id, commitment: c, fingerprint: 'f', sourceVersion: 1, event: i === 0 ? m.events : [] }));
   const t0 = clock();
   for (let i = 0; i < updates.length; i += 17) await applyUpdates(app, updates.slice(i, i + 17));
   const seedMs = clock() - t0;
+  phase({ step: 'seed', ms: seedMs });
+  await pause();
   await app.store.transact([{ op: 'set', entity: 'scope', key: 'scope:scale', value: { id: 'scope:scale', rev: 1, ownerId: 'scale-owner', name: 'Scale', members: m.commitments.map((c) => c.id), definition: { projects: [], pages: [] }, lastReceiptHash: null } }]);
   const head = await readHead(app.store);
   const time = async (/** @type {number} */ k, /** @type {(i:number)=>Promise<any>} */ fn) => {
@@ -100,7 +104,10 @@ export async function performanceChecks(deps, { n = 200, rounds = 20, clock = ()
     return { n: k, p50: percentile(xs, 50), p95: percentile(xs, 95), max: Math.max(...xs) };
   };
   const analyzeMs = await time(rounds, async () => analyze(compile(head)));
+  phase({ step: 'analyze', ...analyzeMs });
   const statusMs = await time(Math.min(rounds, 10), async () => scopeStatus(deps('scale-owner'), 'scale-owner', 'scope:scale'));
+  phase({ step: 'scope status', ...statusMs });
+  await pause();
   let accepted = 0;
   const acceptMs = await time(rounds, async (i) => {
     const who = `agent-${i}`;

@@ -5,6 +5,7 @@
  * Verifying caller-supplied JSON checks integrity and math only and returns
  * nothing stored.
  */
+import { getMany } from '../store/many.js';
 import { anchorsOf } from '../authz/oracle.js';
 import { ImpasseError } from '../store/errors.js';
 import { receiptStatus, statusLine, contentHashOf, checkMath, RECEIPT_SCHEMA } from './receipts.js';
@@ -22,8 +23,9 @@ export async function getReceipt(deps, principal, receiptId) {
   if (!rec) throw NOT_FOUND();
   const current = new Map();
   const anchors = new Set();
-  for (const c of rec.body.commitments) {
-    const d = await deps.store.get('commitment', c.id);
+  const details = await getMany(deps.store, 'commitment', rec.body.commitments.map((/** @type {any} */ c) => c.id));
+  for (const [i, c] of rec.body.commitments.entries()) {
+    const d = details[i];
     if (!d) throw NOT_FOUND(); // provenance unknown → cannot prove visibility
     for (const a of anchorsOf(d.src)) anchors.add(a);
     current.set(c.id, d);

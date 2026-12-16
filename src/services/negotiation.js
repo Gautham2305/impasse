@@ -15,6 +15,7 @@
  *   proof is not entirely visible to the caller is CONFLICTED_RESTRICTED with
  *   no numbers, ids, owners or counts, rate-limited per (principal, component).
  */
+import { getMany } from '../store/many.js';
 import { statement } from '../domain/explain.js';
 import { notifyTargets, notifyKey } from './notify.js';
 import { enqueueOp } from '../store/jobs.js';
@@ -440,15 +441,13 @@ export async function accept(deps, principal, input) {
       const graph = b.check.graph;
       const cids = [...graph.commitments.keys()];
       const written = new Map(applied.writes.map((w) => [w.detail.id, w.detail]));
-      const recCommitments = [];
-      for (const cid of cids) {
-        let d = written.get(cid);
-        if (!d) {
-          d = await deps.store.get('commitment', cid);
-          if (!d || d.rev !== revs.get(cid)) throw new TxnConflictError('stale detail');
-        }
-        recCommitments.push(d);
-      }
+      const unwritten = cids.filter((cid) => !written.has(cid));
+      const stored = new Map((await getMany(deps.store, 'commitment', unwritten)).map((d, i) => [unwritten[i], d]));
+      const recCommitments = cids.map((cid) => {
+        const d = written.get(cid) ?? stored.get(cid);
+        if (!d || (!written.has(cid) && d.rev !== revs.get(cid))) throw new TxnConflictError('stale detail');
+        return d;
+      });
       const evIds = new Set(graph.nodes);
       const witness = schedule(graph).earliest;
       const scope = p.scopeId ? await deps.store.get('scope', p.scopeId) : null;

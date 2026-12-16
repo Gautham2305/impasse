@@ -10,6 +10,7 @@
  *                         carried only for approvers whose binding hash on the
  *                         current state is unchanged, the rest NEEDS_REAPPROVAL
  */
+import { getMany } from '../store/many.js';
 import { ulid, touchedEvents } from '../domain/ids.js';
 import { acceptCheck } from '../domain/components.js';
 import { schedule } from '../domain/solver.js';
@@ -24,7 +25,8 @@ export async function revalidate(deps, receiptId) {
   const rec = await deps.store.get('receipt', receiptId);
   if (!rec || rec.lifecycle !== 'ACTIVE') return { status: 'SKIPPED' };
   const current = new Map();
-  for (const c of rec.body.commitments) current.set(c.id, (await deps.store.get('commitment', c.id)) ?? null);
+  const ids_ = rec.body.commitments.map((/** @type {any} */ c) => c.id);
+  (await getMany(deps.store, 'commitment', ids_)).forEach((d, i) => current.set(ids_[i], d ?? null));
   const fresh = checkFreshness(rec.body, current);
   if (fresh.status !== 'STALE') return { status: fresh.status };
 
@@ -58,8 +60,9 @@ export async function revalidate(deps, receiptId) {
   }
 
   const cids = [...check.graph.commitments.keys()];
-  const details = [];
-  for (const cid of cids) details.push(current.get(cid) ?? (await deps.store.get('commitment', cid)));
+  const unread = cids.filter((cid) => !current.get(cid));
+  (await getMany(deps.store, 'commitment', unread)).forEach((d, i) => current.set(unread[i], d));
+  const details = cids.map((cid) => current.get(cid));
   const ids = new Set(check.graph.nodes);
   const id = `rcpt:${ulid(deps.now())}`;
   const body = buildReceiptBody({

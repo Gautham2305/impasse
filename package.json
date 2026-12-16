@@ -9,7 +9,7 @@
     "test": "node --test --experimental-test-module-mocks \"test/**/*.test.js\"",
     "check:secrets": "node scripts/check-secrets.mjs",
     "verify": "npm run typecheck && node --test --experimental-test-module-mocks \"test/**/*.test.js\" && node scripts/check-secrets.mjs",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.frontend.json"
+    "typecheck": "tsc -p tsconfig.backend.json && tsc -p tsconfig.frontend.json"
   },
   "engines": {
     "node": ">=22.18"

@@ -293,7 +293,7 @@ export async function devHarnessWork(/** @type {any} */ event) {
     await timed('live_l2_control', () => overlapChecks(l1Deps(`l2c${run}`), { withS2: false }));
     await timed('live_l2_overlap', () => overlapChecks(l1Deps(`l2${run}`)));
   }
-  if (which === 'l12') await timed('live_l12_performance', () => performanceChecks(l1Deps(`l12${run}`)));
+  if (which === 'l12') await timed('live_l12_performance', () => performanceChecks(l1Deps(`l12${run}`), { pauseMs: 65_000, phase: (p) => out({ check: 'live_l12_phase', run, ...p }) }));
   if (which === 'l5' || which === 'l7' || which === 'l11') {
     const fn = which === 'l5' ? l5Race : which === 'l7' ? l7Writeback : l11Fallback;
     const t0 = Date.now();

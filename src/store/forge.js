@@ -78,6 +78,18 @@ export function createForgeStore({ log = (/** @type {any} */ _x) => {}, ns = und
     async get(entity, key) {
       return decode(await kvs.entity(entity).get(k(key)));
     },
+    /**
+     * Up to 25 records in one batch request, which Forge meters by total size
+     * instead of per record. A key the batch does not return is read on its own,
+     * so a missing record and a failed item are told apart there.
+     * @param {string} entity @param {string[]} keys
+     */
+    async getMany(entity, keys) {
+      if (keys.length === 0) return [];
+      const res = await kvs.batchGet([...new Set(keys)].map((key) => ({ entityName: entity, key: k(key) })));
+      const found = new Map((res.successfulKeys ?? []).map((/** @type {any} */ r) => [r.key, decode(r.value)]));
+      return Promise.all(keys.map((key) => found.get(k(key)) ?? this.get(entity, key)));
+    },
     /** @param {import('./memory.js').TxnOp[]} ops */
     async transact(ops) {
       if (ops.length === 0) return;

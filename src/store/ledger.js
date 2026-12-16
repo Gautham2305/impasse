@@ -10,6 +10,7 @@
  *   - plus caller ops (proposal, receipt, job fence …)  (≤ 25 ops total)
  * Decisions read by key only (L5); index queries serve listings.
  */
+import { getMany, BATCH_GET_MAX } from './many.js';
 import { hashOf } from '../domain/canonical.js';
 import { versionKey } from '../domain/ids.js';
 import { ImpasseError, TxnConflictError } from './errors.js';
@@ -103,9 +104,9 @@ export async function snapshot(store, cids) {
     /** @type {Map<string, any>} */
     const details = new Map();
     let consistent = true;
-    for (let i = 0; i < cids.length && consistent; i += 20) {
-      const chunk = cids.slice(i, i + 20);
-      const got = await Promise.all(chunk.map((cid) => store.get('commitment', cid)));
+    for (let i = 0; i < cids.length && consistent; i += BATCH_GET_MAX) {
+      const chunk = cids.slice(i, i + BATCH_GET_MAX);
+      const got = await getMany(store, 'commitment', chunk);
       chunk.forEach((cid, j) => {
         const d = got[j];
         if (!revs.has(cid)) return; // not (or no longer) in the head: skipped
