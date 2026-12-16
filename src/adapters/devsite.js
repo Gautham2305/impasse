@@ -193,6 +193,12 @@ export async function asAppEditTestIssue(key, fields) {
   return res.status;
 }
 
+/** Current values of some fields of a test issue (read only). @param {string} id @param {string[]} fields */
+export async function asAppReadFields(id, fields) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${id}?fields=${fields.join(',')}`, { headers: { Accept: 'application/json' } });
+  return (await json(res, 'FIELDS')).fields ?? {};
+}
+
 /** Assign a test issue. @param {string} key @param {string} accountId */
 export async function asAppAssign(key, accountId) {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId }) });
@@ -248,4 +254,17 @@ export async function asAppCreateTestPage(spaceId, title, paragraphs) {
   }
   if (res.status !== 200 && res.status !== 201) return { error: { status: res.status, message: String(body?.errors?.[0]?.title ?? body?.message ?? '').slice(0, 200) } };
   return { id: String(body.id), version: Number(body.version?.number ?? 1), ownerId: body.ownerId ?? body.authorId ?? null };
+}
+
+/** Replace the body of a test page this harness created (source change for L11). @param {string} pageId @param {string[]} paragraphs */
+export async function asAppUpdateTestPage(pageId, paragraphs) {
+  const got = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}`, { headers: { Accept: 'application/json' } });
+  const page = await json(got, 'PAGE');
+  if (!String(page.title).startsWith('[Impasse test]')) return { status: 0, reason: 'NOT_A_TEST_PAGE' };
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}`, {
+    method: 'PUT',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ id: String(pageId), status: 'current', title: page.title, version: { number: Number(page.version.number) + 1 }, body: { representation: 'storage', value: paragraphs.map((p) => `<p>${esc(p)}</p>`).join('') } }),
+  });
+  return { status: res.status };
 }

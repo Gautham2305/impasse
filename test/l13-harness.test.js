@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryStore } from '../src/store/memory.js';
-import { l13Journey, l16Prepare, l16Verify } from '../src/handlers/harness-live.js';
+import { l13Journey, l16Prepare, l16Verify, l5Race, l7Writeback, l11Fallback } from '../src/handlers/harness-live.js';
 import { applyToJira } from '../src/services/writeback.js';
 import { approvalView, approve } from '../src/services/negotiation.js';
 import { createOracle } from '../src/authz/oracle.js';
@@ -39,7 +39,7 @@ export function fakeSite({ searchLagCalls = 1 } = {}) {
       return { linkId: id, orientation: 'fake' };
     },
     editIssue: async (key, fields) => {
-      const i = issues.get(key);
+      const i = issues.get(key) ?? byId(key);
       if (fields.timetracking) i.fields.timeoriginalestimate = parseInt(fields.timetracking.originalEstimate, 10) * 3600;
       if (fields.duedate) i.fields.duedate = fields.duedate;
       touch(i);
@@ -66,6 +66,13 @@ export function fakeSite({ searchLagCalls = 1 } = {}) {
     issuesById: async (ids) => ids.map(byId).filter(Boolean).map((i) => structuredClone(i)),
     readIssues: async (ids) => ids.map(byId).filter(Boolean).map((i) => structuredClone(i)),
     dateFields: async () => [],
+    readFields: async (id) => structuredClone(byId(id).fields),
+    updatePage: async (id, paragraphs) => {
+      const p = pages.get(String(id));
+      p.version += 1;
+      p.adf = { type: 'doc', version: 1, content: paragraphs.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) };
+      return { status: 200 };
+    },
     readPages: async (ids) => ids.map((id) => pages.get(String(id))).filter(Boolean).map((p) => structuredClone(p)),
   };
 }
@@ -137,3 +144,10 @@ test('L16 read-back: passes after a user apply, and fails when Jira does not hol
   assert.equal(r.ok, true, JSON.stringify(r.steps.filter((s) => !s.ok)));
   assert.ok(!JSON.stringify(r).includes(dev), 'the developer account id is never returned');
 });
+
+for (const [name, fn] of [['L5 source race', l5Race], ['L7 interrupted write-back', l7Writeback], ['L11 sweep fallback', l11Fallback]]) {
+  test(`${name}: the live check's own logic passes on a simulated site (logic check only)`, async () => {
+    const r = await fn(createMemoryStore(), 'sim1', { projectKey: 'PLAT', site: fakeSite({ searchLagCalls: 0 }), sleep: async () => {} });
+    assert.equal(r.ok, true, JSON.stringify(r.steps.filter((s) => !s.ok)));
+  });
+}

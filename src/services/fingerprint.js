@@ -10,6 +10,7 @@ import { asAppReadIssues } from '../adapters/jira.js';
 import { asAppReadPages } from '../adapters/confluence.js';
 import { mapIssues, mapMacros, mapReadings } from '../domain/sourcemap.js';
 import { readHead } from '../store/ledger.js';
+import { canonicalize } from '../domain/canonical.js';
 import { applyUpdates, SYNC_BATCH_MAX } from './sync.js';
 
 export const JIRA_FIELDS = 'jira-fields';
@@ -85,6 +86,17 @@ export async function refreshSources(deps, cids, o = {}) {
         const u = present.get(c.id);
         if (!u) updates.push({ cid: c.id, deleted: true }); // macro removed or quote gone
         else updates.push({ cid: c.id, value: u.commitment.value, ownerId: u.ownerId, fingerprint: u.fingerprint, contextHash: u.contextHash, sourceVersion: page.version });
+      }
+      // A reworded sentence gets a new id. When a reading disappears and the page now states
+      // one of the same kind about the same events, record it (unconfirmed) as its replacement,
+      // so a changed rule never just drops out of the network.
+      const gone = onPage.filter((c) => c.id.startsWith('t:page:') && !present.has(c.id));
+      for (const u of readings.updates) {
+        const old = gone.find((c) => c.kind === u.commitment.kind && canonicalize(c.subject) === canonicalize(u.commitment.subject));
+        if (!old) continue;
+        const existing = head.commitments.find((c) => c.id === u.cid);
+        if (!existing) updates.push(u);
+        else if (existing.status === 'SOURCE_DELETED') updates.push({ cid: u.cid, value: u.commitment.value, ownerId: u.ownerId, fingerprint: u.fingerprint, contextHash: u.contextHash, sourceVersion: page.version });
       }
     }
   }

@@ -28,7 +28,8 @@ import { analyze } from '../domain/solver.js';
 import { versionKey } from '../domain/ids.js';
 import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 import { liveCommentCheck } from '../services/notify.js';
-import { searchDiagnosis, l13Journey, l16Prepare, l16Verify } from './harness-live.js';
+import { searchDiagnosis, l13Journey, l16Prepare, l16Verify, l5Race, l7Writeback, l11Fallback } from './harness-live.js';
+import { overlapChecks, performanceChecks } from './harness-scenarios.js';
 
 const out = (/** @type {Record<string, unknown>} */ o) => console.log(JSON.stringify({ harness: true, ...o }));
 
@@ -288,6 +289,18 @@ export async function devHarnessWork(/** @type {any} */ event) {
   if (which === 'rec') await timed('live_recovery', () => recoveryChecks(makeStore(`rec${run}`), { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }));
   if (which === 'neg') await timed('live_negotiation', () => negotiationChecks(l1Deps(`neg${run}`)));
   if (which === 'srch') await timed('live_search_diagnosis', () => searchDiagnosis(String(event?.body?.issue ?? '')));
+  if (which === 'l2') {
+    await timed('live_l2_control', () => overlapChecks(l1Deps(`l2c${run}`), { withS2: false }));
+    await timed('live_l2_overlap', () => overlapChecks(l1Deps(`l2${run}`)));
+  }
+  if (which === 'l12') await timed('live_l12_performance', () => performanceChecks(l1Deps(`l12${run}`)));
+  if (which === 'l5' || which === 'l7' || which === 'l11') {
+    const fn = which === 'l5' ? l5Race : which === 'l7' ? l7Writeback : l11Fallback;
+    const t0 = Date.now();
+    const r = await fn(makeStore(`${which}${run}`), run, { projectKey: TEST_PROJECT });
+    for (const s of r.steps) out({ check: `live_${which}_step`, run, ...s });
+    out({ check: `live_${which}`, ms: Date.now() - t0, run, ok: r.ok, stepsRun: r.steps.length });
+  }
   if (which === 'l13' || which === 'l16p') {
     const t0 = Date.now();
     const r = which === 'l13'
@@ -323,7 +336,7 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
-  if (['l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
+  if (['l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
   if (which === 'l16v') {
     const proposalId = /^prop:[0-9A-Z]{26}$/.test(q('prop')) ? q('prop') : '';
     const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';

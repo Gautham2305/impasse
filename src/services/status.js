@@ -12,7 +12,7 @@ import { formatDate, labelDate, D_MIN, D_MAX } from '../domain/dates.js';
 import { validateCommitment, InvalidCommitmentError } from '../domain/model.js';
 import { readHead } from '../store/ledger.js';
 import { ImpasseError } from '../store/errors.js';
-import { visibleModel, withDetails, CALLER_VISIBLE } from './view.js';
+import { visibleModel, membersOf, withDetails, CALLER_VISIBLE } from './view.js';
 import { SCOPE_INDEX } from './discover.js';
 import { anchorsOf } from '../authz/oracle.js';
 
@@ -49,7 +49,7 @@ export async function listScopes(deps, principal) {
 export async function scopeStatus(deps, principal, scopeId) {
   const scope = await loadScope(deps, principal, scopeId);
   const head = await readHead(deps.store);
-  const vm = await visibleModel(deps.oracle, principal, head, { onlyCids: new Set(scope.members) });
+  const vm = await visibleModel(deps.oracle, principal, head, { onlyCids: membersOf(scope, head) });
   const model = { events: vm.model.events, commitments: await withDetails(deps.store, vm.model.commitments) };
   const g = compile(model);
   const missing = (scope.invalid ?? []).map((/** @type {any} */ x) => x.ref);
@@ -141,7 +141,7 @@ export async function checkCommitment(deps, principal, candidate) {
 export async function simulate(deps, principal, scopeId, relax) {
   const scope = await loadScope(deps, principal, scopeId);
   const head = await readHead(deps.store);
-  const vm = await visibleModel(deps.oracle, principal, head, { onlyCids: new Set(scope.members) });
+  const vm = await visibleModel(deps.oracle, principal, head, { onlyCids: membersOf(scope, head) });
   const g = compile(vm.model);
   const byCid = new Map(g.edges.filter((/** @type {any} */ e) => e.cid).map((/** @type {any} */ e) => [e.cid, e]));
   const m = new Map();

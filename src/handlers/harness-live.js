@@ -12,7 +12,7 @@
  */
 import {
   asAppSearchDiagnosis, asAppSearchIssues, asAppIssuesById, asAppDateFields, asAppCreateTestIssue, asAppLinkBlocks,
-  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppCreateTestPage, asAppFieldHistory,
+  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage,
 } from '../adapters/devsite.js';
 import { asAppReadPages } from '../adapters/confluence.js';
 import { asAppReadIssues } from '../adapters/jira.js';
@@ -24,7 +24,9 @@ import { propose, approvalView, approve } from '../services/negotiation.js';
 import { getReceipt } from '../services/receiptview.js';
 import { refreshSources } from '../services/fingerprint.js';
 import { revalidate } from '../services/revalidate.js';
-import { applyToJira } from '../services/writeback.js';
+import { readHead } from '../store/ledger.js';
+import { applyToJira, LEASE_MS } from '../services/writeback.js';
+import { sweep, runJob } from '../services/worker.js';
 
 /** Search diagnosis (why an app-side JQL search came back empty). @param {string} key */
 export async function searchDiagnosis(key) {
@@ -35,7 +37,7 @@ export async function searchDiagnosis(key) {
 export const liveSite = () => ({
   createIssue: asAppCreateTestIssue, linkBlocks: asAppLinkBlocks, editIssue: asAppEditTestIssue, assign: asAppAssign, peopleOf: asAppPeopleOf,
   // Stubs until the Confluence test-data scopes are authorized (see adapters/devsite.js).
-  testSpace: asAppTestSpace, createPage: asAppCreateTestPage, fieldHistory: asAppFieldHistory,
+  testSpace: asAppTestSpace, createPage: asAppCreateTestPage, fieldHistory: asAppFieldHistory, readFields: asAppReadFields, updatePage: asAppUpdateTestPage,
   search: asAppSearchIssues, issuesById: asAppIssuesById, dateFields: asAppDateFields, readPages: asAppReadPages, readIssues: asAppReadIssues,
 });
 
@@ -331,4 +333,218 @@ export async function l16Verify(store, o) {
     note('exception', false, { error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 300) });
   }
   return { ok, steps };
+}
+
+/**
+ * Shared setup for L5, L7 and L11: two labelled issues (Build blocks Release,
+ * Release due 5 March), optionally a policy page, a scope, and a negotiable due date.
+ * Everything is owned by the app account, which also approves its own proposals.
+ * @param {any} store @param {string} run @param {string} tag
+ * @param {{projectKey:string, site?:any, sleep?:(ms:number)=>Promise<void>, searchWaitMs?:number}} o
+ * @param {boolean} [withPage]
+ */
+async function appScenario(store, run, tag, o, withPage = false) {
+  const site = o.site ?? liveSite();
+  const sleep = o.sleep ?? ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)));
+  /** @type {any[]} */
+  const steps = [];
+  let ok = true;
+  const note = (/** @type {string} */ step, /** @type {boolean} */ pass, /** @type {any} */ data = {}) => {
+    steps.push({ step, ok: pass, ...data });
+    ok = ok && pass;
+    if (!pass) throw Object.assign(new Error(step), { l13: true });
+  };
+  const label = `impasse-${tag}-${run}`;
+  const make = async (/** @type {string} */ name, /** @type {any} */ f) => {
+    const r = await site.createIssue({ projectKey: o.projectKey, summary: `${tag.toUpperCase()} ${run} · ${name}`, labels: [`impasse-${tag}`, label], ...f });
+    note(`create issue ${name}`, !r.error, r.error ? { error: r.error } : { key: r.key });
+    return r;
+  };
+  const run_ = async (/** @type {(ctx:any)=>Promise<void>} */ body) => {
+    try {
+      const build = await make('Build', { estimateDays: 5 });
+      const release = await make('Release', { duedate: '2027-03-05' });
+      const l = await site.linkBlocks(build.key, release.key);
+      note('link Build blocks Release', !l.error, l.error ? { error: l.error } : {});
+      const app = (await site.peopleOf(release.key)).creator;
+      const deps = appDeps(store, site, app, sleep);
+      /** @type {{pageId:string, subjectKey:string}[]} */
+      let pages = [];
+      let page = null;
+      const paragraphs = (/** @type {number} */ days) => [
+        `Impasse test data for live test ${tag.toUpperCase()}, run ${run}. Safe to delete.`,
+        `${build.key} starts no earlier than 8 January 2027.`,
+        `Release approval requires a minimum of ${days} calendar days after ${build.key} is complete.`,
+      ];
+      if (withPage) {
+        const space = await site.testSpace();
+        note('test space', !!space, { spaceKey: space?.key ?? null });
+        page = await site.createPage(space.id, `Release policy (${tag} ${run})`, paragraphs(10));
+        note('create page', !page.error, page.error ? { error: page.error } : { pageId: page.id });
+        pages = [{ pageId: page.id, subjectKey: release.key }];
+      }
+      const def = { name: `[Impasse test] ${tag.toUpperCase()} ${run}`, jql: `labels = "${label}" ORDER BY created ASC`, pages };
+      /** @type {any} */
+      let preview = null;
+      for (let i = 0; i < Math.ceil((o.searchWaitMs ?? 60_000) / 5000); i++) {
+        preview = await discoverPreview(deps, def);
+        if (preview.counts.issues === 2) break;
+        await sleep(5000);
+      }
+      note('discovery preview', preview?.counts.issues === 2, { counts: preview?.counts });
+      const created = await createScope(deps, app, def);
+      const due = `j:${release.id}:due`;
+      await declareLever(deps, app, { cid: due, strength: 'NEGOTIABLE', flex: 30, cost: 1 });
+      const readings = preview.updates.filter((/** @type {any} */ u) => u.commitment.source?.type === 'text').map((/** @type {any} */ u) => u.cid);
+      for (const c of readings) await confirmReading(deps, app, { cid: c, decision: 'confirm' });
+      const propose_ = async (/** @type {string} */ value) => {
+        const p = await propose(deps, app, { scopeId: created.scopeId, changes: [{ op: 'edit', cid: due, value }], assumptions: [`${tag} live test`] });
+        const v = await approvalView(deps, app, p.proposalId);
+        return { p, v };
+      };
+      await body({ site, deps, app, build, release, page, paragraphs, due, readings, scopeId: created.scopeId, propose: propose_, note });
+    } catch (e) {
+      if (!(/** @type {any} */ (e)?.l13)) steps.push({ step: 'exception', ok: (ok = false), error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 300) });
+    }
+    return { ok, run, steps };
+  };
+  return run_;
+}
+
+/** Run the sweep once and every job it queued, as the deployed scheduler and consumer would. */
+async function sweepOnce(/** @type {any} */ deps) {
+  /** @type {string[]} */
+  const queued = [];
+  const push = async (/** @type {string} */ k) => {
+    queued.push(k);
+  };
+  const summary = await sweep(deps, push);
+  const results = [];
+  for (const k of queued.slice(0, 20)) results.push(await runJob(deps, k, push));
+  return { scheduled: summary.scheduled, jobs: results };
+}
+
+/**
+ * L5: the source is edited after the accept-time fingerprint check and before the
+ * commit. The receipt must not stay valid beyond one sweep.
+ * @param {any} store an isolated namespace @param {string} run @param {Parameters<typeof appScenario>[3]} o
+ */
+export async function l5Race(store, run, o) {
+  const scenario = await appScenario(store, run, 'l5', o);
+  return scenario(async ({ site, deps, app, release, due, propose, note }) => {
+    const { p, v } = await propose('2027-03-08');
+    const real = deps.refreshSources;
+    let edited = 0;
+    const racing = {
+      ...deps,
+      refreshSources: async (/** @type {string[]} */ cids) => {
+        await real(cids);
+        if (edited === 0) edited = await site.editIssue(release.key, { duedate: '2027-03-12' });
+      },
+    };
+    const a = await approve(racing, app, { proposalId: p.proposalId, bindingHash: v.bindingHash, decision: 'approve' });
+    note('source edited between fingerprint check and commit', edited === 204, { status: edited });
+    if (a.state !== 'ACCEPTED') {
+      note('accept refused the raced change', true, { state: a.state, code: a.code ?? null });
+      return;
+    }
+    const before = await getReceipt(deps, app, a.receiptId);
+    note('accepted on the pre-edit source (the documented window)', true, { validBeforeSweep: before.valid });
+    const s = await sweepOnce(deps);
+    const after = await getReceipt(deps, app, a.receiptId);
+    const d = await store.get('commitment', due);
+    note('one sweep later the receipt is no longer valid', after.valid === false && after.status.freshness !== 'CURRENT', { status: after.status, statusLine: after.statusLine, scheduled: s.scheduled, sourceValueNow: d?.value });
+  });
+}
+
+/**
+ * L7: interrupted and ambiguous "Apply to Jira" writes on real Jira fields. The io
+ * port is backed by the app (the as-user adapter is exercised by L16), with the
+ * failure injected around a REAL write.
+ * @param {any} store an isolated namespace @param {string} run @param {Parameters<typeof appScenario>[3]} o
+ */
+export async function l7Writeback(store, run, o) {
+  const scenario = await appScenario(store, run, 'l7', o);
+  return scenario(async ({ site, deps, app, release, due, propose, note }) => {
+    let writes = 0;
+    const read = (/** @type {string} */ id, /** @type {string[]} */ f) => site.readFields(id, f);
+    const write = async (/** @type {string} */ id, /** @type {any} */ f) => {
+      writes += 1;
+      return (await site.editIssue(id, f)) === 204 ? 'OK' : 'AMBIGUOUS';
+    };
+    const good = { canEdit: async () => true, read, write };
+    const agree = async (/** @type {string} */ value) => {
+      await deps.refreshSources([due]);
+      const { p, v } = await propose(value);
+      const a = await approve(deps, app, { proposalId: p.proposalId, bindingHash: v.bindingHash, decision: 'approve' });
+      note(`accept ${value}`, a.state === 'ACCEPTED', { state: a.state, code: a.code ?? null, summary: a.summary ?? null });
+      return a.receiptId;
+    };
+    const jiraDue = async () => (await site.peopleOf(release.key)).duedate;
+    const apply = (/** @type {any} */ io, /** @type {string} */ receiptId, later = 0) => applyToJira({ ...deps, now: () => Date.now() + later, io }, app, { receiptId });
+
+    // (a) The write lands but the response is lost.
+    let rc = await agree('2027-03-08');
+    let r = await apply({ ...good, write: async (/** @type {string} */ id, /** @type {any} */ f) => (await write(id, f), 'AMBIGUOUS') }, rc);
+    note('(a) ambiguous response resolved by read-back', r.fields[0]?.state === 'APPLIED' && r.fields[0]?.reason === 'CONFIRMED_BY_READ_BACK' && (await jiraDue()) === '2027-03-08' && writes === 1, { fields: r.fields, writes });
+
+    // (b) The write lands and the read-back fails; a later click settles it without writing.
+    rc = await agree('2027-03-09');
+    let reads = 0;
+    writes = 0;
+    r = await apply({ ...good, read: async (/** @type {string} */ id, /** @type {string[]} */ f) => {
+      if (++reads > 1) throw new Error('read-back lost');
+      return read(id, f);
+    } }, rc);
+    const first = r.fields[0];
+    r = await apply(good, rc);
+    note('(b) failed read-back stays AMBIGUOUS, then APPLIED with no second write', first?.state === 'AMBIGUOUS' && r.fields[0]?.state === 'APPLIED' && writes === 1 && (await jiraDue()) === '2027-03-09', { first, second: r.fields[0], writes });
+
+    // (c) The function dies right after the write, leaving the outbox claimed.
+    rc = await agree('2027-03-10');
+    writes = 0;
+    let crashed = false;
+    await apply({ ...good, write: async (/** @type {string} */ id, /** @type {any} */ f) => {
+      await write(id, f);
+      throw new Error('killed after write');
+    } }, rc).catch(() => {
+      crashed = true;
+    });
+    const held = await apply(good, rc);
+    r = await apply(good, rc, LEASE_MS + 1000);
+    note('(c) crash after write: held during the lease, then APPLIED with no second write', crashed && held.fields[0]?.state === 'APPLYING' && r.fields[0]?.state === 'APPLIED' && writes === 1, { held: held.fields[0], retried: r.fields[0], writes });
+
+    // (d) Someone edits Jira after accept and before apply.
+    rc = await agree('2027-03-11');
+    writes = 0;
+    const st = await site.editIssue(release.key, { duedate: '2027-04-01' });
+    r = await apply(good, rc);
+    note('(d) changed since accept: CONFLICT and the value is left alone', st === 204 && r.fields[0]?.state === 'CONFLICT' && writes === 0 && (await jiraDue()) === '2027-04-01', { fields: r.fields, writes });
+  });
+}
+
+/**
+ * L11: a page change that no event reports (app edits are ignored by the trigger)
+ * is picked up by the hourly sweep. Also records whether merely opening the scope
+ * picks it up.
+ * @param {any} store an isolated namespace @param {string} run @param {Parameters<typeof appScenario>[3]} o
+ */
+export async function l11Fallback(store, run, o) {
+  const scenario = await appScenario(store, run, 'l11', o, true);
+  return scenario(async ({ site, deps, app, page, paragraphs, readings, scopeId, propose, note }) => {
+    const reading = async () => (await readHead(store)).commitments.find((c) => c.kind === 'PRECEDENCE' && c.id.startsWith('t:page:') && c.status !== 'SOURCE_DELETED' && readings.length > 0);
+    const { p, v } = await propose('2027-03-08');
+    const a = await approve(deps, app, { proposalId: p.proposalId, bindingHash: v.bindingHash, decision: 'approve' });
+    note('receipt covering the page reading', a.state === 'ACCEPTED' && (await reading())?.value === 10, { state: a.state, days: (await reading())?.value ?? null });
+    const st = await site.updatePage(page.id, paragraphs(12));
+    note('page edited 10 → 12 days', st.status === 200, st);
+    await scopeStatus(deps, app, scopeId);
+    note('opening the scope alone (poll-on-open)', true, { pickedUp: (await reading())?.value === 12 });
+    const s = await sweepOnce(deps);
+    const rc = await getReceipt(deps, app, a.receiptId);
+    const now_ = await reading();
+    const view = await scopeStatus(deps, app, scopeId);
+    note('sweep records the reworded rule as an unconfirmed replacement', now_?.value === 12 && now_?.status === 'UNCONFIRMED' && rc.valid === false, { days: now_?.value ?? null, reading: now_?.status ?? null, status: rc.status, statusLine: rc.statusLine, scheduled: s.scheduled });
+    note('scope view includes the replacement', JSON.stringify(view.verdict.dependsOnUnconfirmed).includes(String(now_?.id)), brief(view.verdict));
+  });
 }

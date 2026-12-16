@@ -4,6 +4,7 @@
  * from the caller-visible subgraph only. Hidden commitments are simply absent;
  * the H6 banner is always shown, whether or not anything is hidden.
  */
+import { canonicalize } from '../domain/canonical.js';
 import { hashOf } from '../domain/canonical.js';
 import { touchedEvents } from '../domain/ids.js';
 import { anchorsOf } from '../authz/oracle.js';
@@ -74,3 +75,18 @@ export const CALLER_VISIBLE = Object.freeze({
   note: 'This covers the commitments you can view. Acceptance is checked against the full ledger and may be refused.',
 });
 export const AUTHORITATIVE = Object.freeze({ basis: 'authoritative', authoritative: true });
+
+/**
+ * A scope's commitments, including readings that replaced one of them after the
+ * page was reworded (services/fingerprint.js): same page, kind and subject as a
+ * member that is no longer at its source.
+ * @param {{members:string[]}} scope @param {{commitments:any[]}} head
+ * @returns {Set<string>}
+ */
+export function membersOf(scope, head) {
+  const ids = new Set(scope.members);
+  const slot = (/** @type {any} */ c) => c.id.startsWith('t:page:') && `${c.id.split(':')[2]}|${c.kind}|${canonicalize(c.subject)}`;
+  const gone = new Set(head.commitments.filter((c) => ids.has(c.id) && c.status === 'SOURCE_DELETED').map(slot).filter(Boolean));
+  for (const c of head.commitments) if (c.status !== 'SOURCE_DELETED' && gone.has(slot(c))) ids.add(c.id);
+  return ids;
+}
