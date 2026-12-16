@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "impasse": {
+      "type": "http",
+      "url": "https://mcp.atlassian.com/forge/8047da57-dca4-4aa5-bd00-9be49f96b04b"
+    }
+  }
+}
