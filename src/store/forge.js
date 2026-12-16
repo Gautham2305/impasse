@@ -28,10 +28,15 @@ function toFilter(conds) {
  * failed check op and a lost concurrent CAS all raise ForgeKvsError with
  * code CONDITIONAL_CHECK_FAILED and status 400. Status 400 alone is generic,
  * so only the exact code is a conflict; anything else propagates as an error.
+ * Measured live (L1, 2026-12-16): concurrent transactions on the same keys
+ * within one invocation can also fail with code TRANSACTION_CONFLICT. Every
+ * Impasse write is guarded by a compare-and-swap (head version, record rev,
+ * notExists), so retrying after reloading is safe whether or not the platform
+ * applied anything: a re-run either commits once or finds its own result.
  * @param {any} err
  */
 export function isConditionFailure(err) {
-  return err?.code === 'CONDITIONAL_CHECK_FAILED';
+  return err?.code === 'CONDITIONAL_CHECK_FAILED' || err?.code === 'TRANSACTION_CONFLICT';
 }
 
 /** @param {string} entity @param {string} attr */

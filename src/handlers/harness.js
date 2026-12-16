@@ -216,7 +216,8 @@ async function l1Invariants(/** @type {string} */ ns, /** @type {any[]} */ props
 /** Accept, retrying only BUSY_RETRY (bounded), as a participant would. */
 async function l1Accept(/** @type {(p:string)=>any} */ deps, /** @type {any} */ p) {
   for (let round = 0; round < 6; round++) {
-    const r = await accept(deps(p.who), p.who, { proposalId: p.id, channel: 'mcp' }).catch((/** @type {any} */ e) => ({ code: `THROW:${e?.code ?? e?.name}` }));
+    // BUSY_RETRY may be returned or thrown (ImpasseError); both mean "try again".
+    const r = await accept(deps(p.who), p.who, { proposalId: p.id, channel: 'mcp' }).catch((/** @type {any} */ e) => ({ code: e?.code === 'BUSY_RETRY' ? 'BUSY_RETRY' : `THROW:${e?.code ?? e?.name}` }));
     if (r.code !== 'BUSY_RETRY') return { code: r.code, receiptId: r.receiptId ?? null, rounds: round + 1 };
     await new Promise((res) => setTimeout(res, 200 + Math.random() * 400));
   }
