@@ -8,10 +8,18 @@ import { runTool } from '../services/tools.js';
 import { makeDeps, accountIdOf, log } from './deps.js';
 import { asUserProbeStatus } from '../adapters/jira.js';
 
+/**
+ * Label only (receipts' acceptedBy.channel); never used for authorization.
+ * Measured 2026-12-16 (docs/evidence/s2-*.jsonl): both Rovo chat and external MCP
+ * calls carry context.moduleKey; only Rovo chat carries context.agentId.
+ * @param {any} payload
+ */
+export const channelOf = (payload) => (payload?.context?.agentId ? 'rovo' : 'mcp');
+
 /** @param {string} key */
 const action = (key) => async (/** @type {any} */ payload, /** @type {any} */ context) => {
   const accountId = accountIdOf(context);
-  const channel = payload?.context?.moduleKey ? 'rovo' : 'mcp';
+  const channel = channelOf(payload);
   const { context: _platformCtx, ...input } = payload ?? {};
   const started = Date.now();
   const out = await runTool(makeDeps({ accountId, channel }), accountId, key, input);

@@ -20,7 +20,7 @@ The in-memory store used by `npm test` is **not** evidence of Forge guarantees.
 | S9/L14 | 5 concurrent keyring initializations | One active kid | **PASS**: 1 distinct kid; sign + verify OK; tampered hash `BAD_SIGNATURE` | same | 2026-12-15 |
 | S2 (Rovo) | `asUser()` and account identity in actions called from Rovo chat | Present | **PASS**: `impasse-list-scopes` invoked, channel `rovo`, `context.principal.accountId` present, as-user Jira request HTTP 200 | `evidence/s2-rovo-2026-12-16.jsonl` | 2026-12-16 |
 | S2 (Rovo) | Agent calls the tool rather than answering from its prompt | Always | **FAIL on first attempt**: "List my Impasse scopes" produced no action call (no log line in 12 h); the explicit prompt did call it. Prompt hardened; to be re-measured | `forge logs` | 2026-12-16 |
-| S2 (MCP) | Same, from an external MCP client | Present | Not run (needs admin to enable external MCP for the app) | — | — |
+| S2 (MCP) | `asUser()` and account identity in actions called from an external MCP client (Cursor, OAuth) | Present | **PASS**: all 11 tools discovered by the client; `impasse-list-scopes` returned `OK`; `context.principal.accountId` present; as-user Jira request HTTP 200 | `evidence/s2-mcp-2026-12-16.jsonl` | 2026-12-16 |
 | S5 | Custom UI + `@atlaskit` under default CSP, eligibility, bundle size | Pass | Not run | — | — |
 | S7 | Restricted issue and page hidden from a second user | Hidden | Not run (needs second account) | — | — |
 
@@ -39,6 +39,7 @@ the ledger code path, across invocations) is still required before the "lineariz
 
 ## Observations
 
+- External MCP payload carries `context.{cloudId, moduleKey, userAccess}` (no `agentId`, no `accountId`); Rovo chat payload additionally carries `agentId` and `accountId`. The channel label is derived from `agentId` presence (label only).
 - Rovo action payload carries `context.{accountId, agentId, cloudId, moduleKey, userAccess}`. Impasse ignores these for identity and uses only the Forge `context.principal.accountId` (blueprint §6.1).
 
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
