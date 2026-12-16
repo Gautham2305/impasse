@@ -1,0 +1,223 @@
+// @ts-check
+/**
+ * Development-site helpers for live tests (dev harness only; the production
+ * manifest has no harness function). App-side reads and test-data writes on the
+ * development site. Every issue and page made here is labelled `impasse-test`
+ * and titled "[Impasse test] …". Logs carry ids, statuses and counts only.
+ */
+import api, { route } from '@forge/api';
+import { json, JSON_HEADERS, safeIds, SourceError } from './http.js';
+
+export const TEST_LABEL = 'impasse-test';
+
+/** Raw call: status plus parsed body (never throws for HTTP errors). @param {Promise<any>} p */
+async function raw(p) {
+  try {
+    const res = await p;
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    return { status: res.status, body };
+  } catch (e) {
+    return { status: 0, body: null, error: String(/** @type {any} */ (e)?.message ?? e).slice(0, 200) };
+  }
+}
+
+/** Keys and shape only; error messages are Jira's own (they may echo the JQL, never issue content). @param {{status:number, body:any, error?:string}} r */
+function shape(r) {
+  const b = r.body ?? {};
+  return {
+    status: r.status,
+    issues: Array.isArray(b.issues) ? b.issues.length : null,
+    keys: b && typeof b === 'object' ? Object.keys(b).slice(0, 8) : [],
+    isLast: b.isLast ?? null,
+    nextPageToken: typeof b.nextPageToken === 'string',
+    count: typeof b.count === 'number' ? b.count : null,
+    errorMessages: Array.isArray(b.errorMessages) ? b.errorMessages.slice(0, 3).map((/** @type {any} */ m) => String(m).slice(0, 200)) : [],
+    error: r.error ?? null,
+  };
+}
+
+/**
+ * Why did an app-side JQL search return nothing while a direct issue read worked?
+ * Runs the same question several ways, as the app, and reports statuses and counts.
+ * @param {string} key an issue the app can read directly
+ */
+export async function asAppSearchDiagnosis(key) {
+  if (!/^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(key)) throw new SourceError('INVALID_KEY', 400);
+  const project = key.split('-')[0];
+  const app = api.asApp();
+  const post = (/** @type {any} */ body) => raw(app.requestJira(route`/rest/api/3/search/jql`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }));
+  const out = {};
+  const direct = await raw(app.requestJira(route`/rest/api/3/issue/${key}?fields=created,project`, { headers: { Accept: 'application/json' } }));
+  out.directRead = { status: direct.status, created: direct.body?.fields?.created ?? null, projectKey: direct.body?.fields?.project?.key ?? null };
+  const cases = [
+    ['key', { jql: `key = ${key}`, fields: ['id'], maxResults: 5 }],
+    ['keyNoFields', { jql: `key = ${key}`, maxResults: 5 }],
+    ['project', { jql: `project = ${project} ORDER BY created DESC`, fields: ['id'], maxResults: 5 }],
+    ['original', { jql: 'created >= -36500d ORDER BY created DESC', fields: ['id'], maxResults: 1 }],
+    ['last30d', { jql: 'created >= -30d ORDER BY created DESC', fields: ['id'], maxResults: 5 }],
+    ['last365d', { jql: 'created >= -365d ORDER BY created DESC', fields: ['id'], maxResults: 1 }],
+    ['last3650d', { jql: 'created >= -3650d ORDER BY created DESC', fields: ['id'], maxResults: 1 }],
+    ['since2000', { jql: 'created >= "2000-01-01" ORDER BY created DESC', fields: ['id'], maxResults: 1 }],
+    ['original36500dNoOrder', { jql: 'created >= -36500d', fields: ['id'], maxResults: 1 }],
+    ['projectNoOrder', { jql: `project = ${project}`, fields: ['summary'], maxResults: 5 }],
+  ];
+  for (const [name, body] of cases) out[/** @type {string} */ (name)] = shape(await post(body));
+  out.getForm = shape(await raw(app.requestJira(route`/rest/api/3/search/jql?jql=${`project = ${project}`}&maxResults=5&fields=id`, { headers: { Accept: 'application/json' } })));
+  out.approximateCount = shape(await raw(app.requestJira(route`/rest/api/3/search/approximate-count`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ jql: `project = ${project}` }) })));
+  out.idIn = direct.body?.id ? shape(await post({ jql: `id in (${String(direct.body.id)})`, fields: ['id'], maxResults: 5 })) : null;
+  out.projectRead = { status: (await raw(app.requestJira(route`/rest/api/3/project/${project}`, { headers: { Accept: 'application/json' } }))).status };
+  out.browsePermission = await raw(app.requestJira(route`/rest/api/3/mypermissions?projectKey=${project}&permissions=BROWSE_PROJECTS`, { headers: { Accept: 'application/json' } })).then((r) => ({ status: r.status, have: r.body?.permissions?.BROWSE_PROJECTS?.havePermission ?? null }));
+  return out;
+}
+
+
+// ---- Jira test data (as the app; write:jira-work) ---------------------------------------
+
+const ISSUE_FIELDS = ['summary', 'duedate', 'timeoriginalestimate', 'issuelinks', 'assignee', 'reporter', 'project', 'updated', 'status'];
+
+/** App-side JQL search with the fields discovery maps (the discovery port in live tests). @param {string} jql @param {string[]} [extra] */
+export async function asAppSearchIssues(jql, extra = []) {
+  const out = [];
+  let nextPageToken;
+  do {
+    const res = await api.asApp().requestJira(route`/rest/api/3/search/jql`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ jql, fields: [...ISSUE_FIELDS, ...extra], maxResults: 100, ...(nextPageToken ? { nextPageToken } : {}) }),
+    });
+    const body = await json(res, 'SEARCH');
+    out.push(...(body.issues ?? []));
+    nextPageToken = body.nextPageToken;
+  } while (nextPageToken && out.length < 200);
+  return out;
+}
+
+/** Issues by id with discovery fields, as the app (fallback when search is not usable). @param {string[]} ids */
+export async function asAppIssuesById(ids) {
+  const out = [];
+  for (const id of safeIds(ids).slice(0, 50)) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${id}?fields=${ISSUE_FIELDS.join(',')}`, { headers: { Accept: 'application/json' } });
+    if (res.status === 404) continue;
+    out.push(await json(res, 'ISSUE'));
+  }
+  return out;
+}
+
+/** Date fields (for the start-date field id), as the app. */
+export async function asAppDateFields() {
+  const res = await api.asApp().requestJira(route`/rest/api/3/field`, { headers: { Accept: 'application/json' } });
+  const fields = await json(res, 'FIELDS');
+  return fields.filter((/** @type {any} */ f) => f?.schema?.type === 'date').map((/** @type {any} */ f) => ({ id: f.id, name: f.name }));
+}
+
+/** A standard issue type id for a project ("Task" if present). @param {string} projectKey */
+async function taskTypeId(projectKey) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes?maxResults=50`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'CREATEMETA');
+  const types = (body.issueTypes ?? body.values ?? []).filter((/** @type {any} */ t) => !t.subtask);
+  const t = types.find((/** @type {any} */ x) => /^task$/i.test(x.name)) ?? types[0];
+  if (!t) throw new SourceError('NO_ISSUE_TYPE', 400);
+  return String(t.id);
+}
+
+/**
+ * Create a labelled test issue. Returns {id, key} or {error} with Jira's field errors.
+ * @param {{projectKey:string, summary:string, labels:string[], duedate?:string, estimateDays?:number}} o
+ */
+export async function asAppCreateTestIssue(o) {
+  const fields = {
+    project: { key: o.projectKey },
+    issuetype: { id: await taskTypeId(o.projectKey) },
+    summary: `[Impasse test] ${o.summary}`.slice(0, 250),
+    labels: [TEST_LABEL, ...o.labels],
+    ...(o.duedate ? { duedate: o.duedate } : {}),
+    ...(o.estimateDays ? { timetracking: { originalEstimate: `${o.estimateDays * 8}h` } } : {}),
+  };
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ fields }) });
+  let body = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (res.status !== 201) return { error: { status: res.status, errors: body?.errors ?? null, errorMessages: body?.errorMessages ?? [] } };
+  const key = String(body.key);
+  // A project default assignee would make someone else the owner of the test commitments (and notify
+  // them). Undo it: test issues stay unassigned, owned by their reporter (the app).
+  const got = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=assignee`, { headers: { Accept: 'application/json' } });
+  const autoAssigned = !!(await json(got, 'ISSUE')).fields?.assignee;
+  let unassign = null;
+  if (autoAssigned) {
+    const u = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId: null }) });
+    unassign = u.status;
+    if (u.status !== 204) return { id: String(body.id), key, error: { status: u.status, reason: 'COULD_NOT_UNASSIGN' } };
+  }
+  return { id: String(body.id), key, autoAssigned, unassign };
+}
+
+/** "A blocks B", verified by reading A's links back. @param {string} blockerKey @param {string} blockedKey */
+export async function asAppLinkBlocks(blockerKey, blockedKey) {
+  const create = (/** @type {string} */ inward, /** @type {string} */ outward) =>
+    api.asApp().requestJira(route`/rest/api/3/issueLink`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ type: { name: 'Blocks' }, inwardIssue: { key: inward }, outwardIssue: { key: outward } }) });
+  const linksOf = async () => {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${blockerKey}?fields=issuelinks`, { headers: { Accept: 'application/json' } });
+    return (await json(res, 'ISSUE')).fields?.issuelinks ?? [];
+  };
+  const isRight = (/** @type {any[]} */ links) => links.find((l) => /blocks/i.test(l?.type?.name ?? '') && l.outwardIssue?.key === blockedKey);
+  const isWrong = (/** @type {any[]} */ links) => links.find((l) => /blocks/i.test(l?.type?.name ?? '') && l.inwardIssue?.key === blockedKey);
+  const r1 = await create(blockedKey, blockerKey);
+  if (r1.status !== 201) return { error: { status: r1.status } };
+  let links = await linksOf();
+  let ok = isRight(links);
+  let orientation = 'inward=blocked,outward=blocker';
+  if (!ok) {
+    const wrong = isWrong(links);
+    if (wrong) await api.asApp().requestJira(route`/rest/api/3/issueLink/${String(wrong.id)}`, { method: 'DELETE' });
+    const r2 = await create(blockerKey, blockedKey);
+    if (r2.status !== 201) return { error: { status: r2.status } };
+    links = await linksOf();
+    ok = isRight(links);
+    orientation = 'inward=blocker,outward=blocked';
+  }
+  return ok ? { linkId: String(ok.id), orientation } : { error: { status: 0, reason: 'LINK_DIRECTION_UNVERIFIED' } };
+}
+
+/** Edit fields of a test issue (source change for revalidation). @param {string} key @param {Record<string, any>} fields */
+export async function asAppEditTestIssue(key, fields) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ fields }) });
+  return res.status;
+}
+
+/** Assign a test issue. @param {string} key @param {string} accountId */
+export async function asAppAssign(key, accountId) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId }) });
+  return res.status;
+}
+
+/** Creator and reporter account ids of an issue (never logged). @param {string} key */
+export async function asAppPeopleOf(key) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=creator,reporter,assignee,timetracking,duedate`, { headers: { Accept: 'application/json' } });
+  const f = (await json(res, 'ISSUE')).fields ?? {};
+  return {
+    assignee: f.assignee?.accountId ?? null,
+    creator: f.creator?.accountId ?? null, creatorType: f.creator?.accountType ?? null,
+    reporter: f.reporter?.accountId ?? null, reporterType: f.reporter?.accountType ?? null,
+    estimateSeconds: f.timetracking?.originalEstimateSeconds ?? null, duedate: f.duedate ?? null,
+  };
+}
+
+// Confluence test-data helpers (asAppTestSpace, asAppCreateTestPage) need the development-only
+// scopes write:page:confluence and read:space:confluence. They are held in
+// scripts/held/devsite-confluence.js.txt until those scopes are authorized; until then these
+// stubs report the missing authorization and create nothing.
+export async function asAppTestSpace() {
+  return null;
+}
+export async function asAppCreateTestPage(/** @type {string} */ _spaceId, /** @type {string} */ _title, /** @type {string[]} */ _paragraphs) {
+  return { error: { status: 0, message: 'CONFLUENCE_TEST_DATA_SCOPES_NOT_AUTHORIZED' } };
+}

@@ -34,7 +34,9 @@ async function readPage(requester, id) {
   } catch {
     adf = null;
   }
-  return { id: String(p.id), title: String(p.title ?? ''), version: Number(p?.version?.number ?? 0), status: String(p.status ?? 'current'), adf };
+  // ownerId: the page owner (v2), falling back to its author; owner of the page's text readings.
+  const ownerId = typeof p.ownerId === 'string' && p.ownerId ? p.ownerId : typeof p.authorId === 'string' && p.authorId ? p.authorId : null;
+  return { id: String(p.id), title: String(p.title ?? ''), version: Number(p?.version?.number ?? 0), status: String(p.status ?? 'current'), ownerId, adf };
 }
 
 /** Discovery as the user. @param {string[]} ids */

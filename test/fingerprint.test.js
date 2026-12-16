@@ -131,3 +131,22 @@ test('start dates are never marked deleted when the start-date field is unknown'
   await refreshSources({ ...w.deps('app'), readIssues: async () => [jiraIssue('1', 'PLAT-1', {})], readPages: async () => [] }, ['j:1:start']);
   assert.equal((await w.store.get('commitment', 'j:1:start')).status, 'SOURCE_DELETED', 'with the field known, a cleared start is a deletion');
 });
+
+test('a page reading that depends on the scope subject survives a re-read without the scope (accept, sweep)', async () => {
+  const { mapIssues, mapReadings } = await import('../src/domain/sourcemap.js');
+  const w = world();
+  const issue = (id, key) => ({ id, key, fields: { summary: key, issuelinks: [], reporter: { accountId: 'u1' }, project: { key: 'PLAT' }, updated: '2027-01-01T00:00:00.000Z' } });
+  const issues = [issue('901', 'PLAT-1'), issue('902', 'PLAT-2')];
+  const mapped = mapIssues(issues);
+  const adf = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Legal approval requires a minimum of 10 calendar days after PLAT-1 is complete.' }] }] };
+  const page = { id: '555', version: 2, status: 'current', ownerId: 'u1', adf };
+  const r = mapReadings({ ...page, subjectKey: 'PLAT-2' }, mapped.keyToId);
+  assert.equal(r.updates.length, 1);
+  assert.equal(r.updates[0].commitment.source.subjectKey, 'PLAT-2');
+  await applyUpdates(w.deps('u1'), [...mapped.updates.filter((u) => !u.absent).map((u) => u), { ...r.updates[0], event: mapped.events }]);
+  const cid = r.updates[0].cid;
+  const deps = { ...w.deps('u1'), readIssues: async () => issues, readPages: async () => [page] };
+  await refreshSources(deps, [cid]); // no scope passed, as from accept or the sweep
+  const c = (await readHead(w.store)).commitments.find((x) => x.id === cid);
+  assert.equal(c.status, 'UNCONFIRMED', 'still a live reading, not SOURCE_DELETED');
+});

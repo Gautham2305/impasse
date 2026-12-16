@@ -10,8 +10,9 @@ test('manifest.yml matches the generator output', () => {
   const onDisk = readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8');
   const appId = onDisk.match(/^\s+id:\s*"?(ari:cloud:ecosystem::app\/[0-9a-f-]+)"?/m)?.[1];
   const production = onDisk.split('\n')[0].includes('--production');
+  const confluenceTestData = onDisk.split('\n')[0].includes('--confluence-test-data');
   const body = onDisk.split('\n').slice(1).join('\n').trim();
-  assert.equal(body, toYaml(buildManifest({ appId, harness: !production })).trim(), 'run node tools/gen-manifest.mjs');
+  assert.equal(body, toYaml(buildManifest({ appId, harness: !production, confluenceTestData })).trim(), 'run node tools/gen-manifest.mjs');
 });
 
 test('every function handler is exported by src/index.js; every tool is exposed over MCP and to the agent', () => {
@@ -43,6 +44,11 @@ test('production manifest has no web trigger and no harness function', () => {
   assert.ok(!m.modules.consumer.some((c) => c.queue === 'impasse-harness'));
   const d = buildManifest({ harness: true });
   assert.equal(d.modules.webtrigger[0].response.type, 'static');
+  // Confluence test-data write scopes exist only in a development harness build that asks for them.
+  const writes = (x) => x.permissions.scopes.filter((s) => /^(write|delete|manage):/.test(s));
+  assert.deepEqual(writes(buildManifest({ harness: false, confluenceTestData: true })), ['write:jira-work']);
+  assert.deepEqual(writes(d), ['write:jira-work']);
+  assert.deepEqual(writes(buildManifest({ harness: true, confluenceTestData: true })), ['write:jira-work', 'write:page:confluence']);
 });
 
 test('agent prompt requires an action result before any factual claim', async () => {

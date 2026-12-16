@@ -190,7 +190,9 @@ export async function asAppNewestIssueId() {
   const res = await api.asApp().requestJira(route`/rest/api/3/search/jql`, {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify({ jql: 'created >= -36500d ORDER BY created DESC', fields: ['id'], maxResults: 1 }),
+    // A bounded clause is required by search/jql. Measured on the dev site (2026-12-16): `created >= -36500d`
+    // returns 0 issues with HTTP 200 and no error, while -365d, -3650d and this absolute date return results.
+    body: JSON.stringify({ jql: 'created >= "2000-01-01" ORDER BY created DESC', fields: ['id'], maxResults: 1 }),
   });
   const body = await json(res, 'SEARCH');
   return body.issues?.[0]?.id ? String(body.issues[0].id) : null;

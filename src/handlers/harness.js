@@ -28,6 +28,7 @@ import { analyze } from '../domain/solver.js';
 import { versionKey } from '../domain/ids.js';
 import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 import { liveCommentCheck } from '../services/notify.js';
+import { searchDiagnosis, l13Journey, l16Prepare } from './harness-live.js';
 
 const out = (/** @type {Record<string, unknown>} */ o) => console.log(JSON.stringify({ harness: true, ...o }));
 
@@ -177,6 +178,8 @@ const L1_N = 20;
 
 /** Store factory, replaceable in tests (one store per namespace). */
 let makeStore = (/** @type {string} */ ns) => createForgeStore({ ns });
+/** The project the developer named for throwaway test data. */
+const TEST_PROJECT = 'PLAT';
 export const _l1 = { setStoreFactory: (/** @type {any} */ f) => { makeStore = f; }, prepare: (/** @type {string} */ ns) => l1Prepare(ns), accept: (/** @type {string} */ ns, /** @type {any} */ p) => l1Accept(l1Deps(ns), p), invariants: (/** @type {string} */ ns, /** @type {any[]} */ props, /** @type {any[]} */ codes) => l1Invariants(ns, props, codes) };
 
 function l1Deps(/** @type {string} */ ns) {
@@ -284,6 +287,22 @@ export async function devHarnessWork(/** @type {any} */ event) {
   if (which === 'l1x-prep') await l1x('prep', run, 0);
   if (which === 'rec') await timed('live_recovery', () => recoveryChecks(makeStore(`rec${run}`), { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }));
   if (which === 'neg') await timed('live_negotiation', () => negotiationChecks(l1Deps(`neg${run}`)));
+  if (which === 'srch') await timed('live_search_diagnosis', () => searchDiagnosis(String(event?.body?.issue ?? '')));
+  if (which === 'l13' || which === 'l16p') {
+    const t0 = Date.now();
+    const r = which === 'l13'
+      ? await l13Journey(makeStore(`l13${run}`), run, { projectKey: TEST_PROJECT })
+      : await l16Prepare(createForgeStore({}), run, { projectKey: TEST_PROJECT, assignee: String(event?.body?.assignee ?? ''), push: async (key) => { await new Queue({ key: 'impasse-work' }).push({ body: { key } }); } });
+    const name = which === 'l13' ? 'live_l13' : 'live_l16_prep';
+    // One line per step (receipt exports on their own lines) keeps every log line small.
+    for (const s of r.steps) {
+      const { export: exp, ...rest } = s;
+      out({ check: `${name}_step`, run, ...rest });
+      if (exp) out({ check: `${name}_export`, run, step: s.step, export: exp });
+    }
+    const { steps, ...summary } = r;
+    out({ check: name, ms: Date.now() - t0, stepsRun: steps.length, ...summary });
+  }
   if (which === 'ntf') await timed('live_notify_comments', () => liveCommentCheck(makeStore(`ntf${run}`), run, /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(String(event?.body?.issue ?? '')) ? String(event.body.issue) : undefined));
 }
 
@@ -298,7 +317,18 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
-  if (['l1', 'l1x-prep', 'rec', 'neg', 'ntf'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
+  if (['l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
+  if (which === 'l16p') {
+    // The developer's account id comes in the POST body (never the URL) and is never logged.
+    let assignee = '';
+    try {
+      assignee = String(JSON.parse(String(request?.body ?? '{}'))?.assignee ?? '');
+    } catch {
+      assignee = '';
+    }
+    if (/^[0-9A-Za-z:_-]{10,128}$/.test(assignee)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, assignee } });
+    else out({ check: 'live_l16_prep', ok: false, run, error: 'NO_ASSIGNEE' });
+  }
   if (which === 'l1x-go' || which === 'l1x-check') await l1x(which.slice(4), run, Math.max(0, Math.min(L1_N - 1, Number(q('k')) || 0)));
   out({ check: 'end', run });
   return { outputKey: 'accepted' };

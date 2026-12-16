@@ -71,7 +71,15 @@ export async function refreshSources(deps, cids, o = {}) {
         continue;
       }
       const macros = mapMacros(page, keyToId);
-      const readings = mapReadings({ ...page, subjectKey: o.scope?.definition?.pages?.find((/** @type {any} */ p) => p.pageId === page.id)?.subjectKey ?? null }, keyToId);
+      // The page's subject issue: from the scope when known, otherwise as recorded on its readings.
+      let subjectKey = o.scope?.definition?.pages?.find((/** @type {any} */ p) => p.pageId === page.id)?.subjectKey ?? null;
+      if (!subjectKey) {
+        for (const c of onPage.filter((x) => x.id.startsWith('t:page:'))) {
+          subjectKey = (await deps.store.get('commitment', c.id))?.source?.subjectKey ?? null;
+          if (subjectKey) break;
+        }
+      }
+      const readings = mapReadings({ ...page, subjectKey }, keyToId);
       const present = new Map([...macros.updates, ...readings.updates].map((u) => [u.cid, u]));
       for (const c of onPage) {
         const u = present.get(c.id);

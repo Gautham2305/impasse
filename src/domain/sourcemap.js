@@ -139,7 +139,7 @@ export function adfText(adf) {
 
 /**
  * Impasse commitment macros on a page.
- * @param {{id:string, version:number, adf:any}} page @param {Map<string, string>} keyToId
+ * @param {{id:string, version:number, adf:any, ownerId?:string|null}} page @param {Map<string, string>} keyToId
  */
 export function mapMacros(page, keyToId) {
   /** @type {any[]} */
@@ -177,12 +177,12 @@ export function mapMacros(page, keyToId) {
         flex: strength === 'NEGOTIABLE' ? Number(p.flex ?? 0) : 0,
         cost: Number(p.cost ?? 1),
         status: 'CONFIRMED',
-        owner: p.ownerAccountId ? { accountId: String(p.ownerAccountId) } : null,
+        owner: p.ownerAccountId ? { accountId: String(p.ownerAccountId) } : page.ownerId ? { accountId: String(page.ownerId) } : null,
         src: [`p:${page.id}`, ...new Set(tasks)].sort().join(','),
         source: { type: 'confluence-macro', ref: page.id, version: page.version, label: String(p.label ?? 'Commitment macro').slice(0, 120) },
         label: p.label ? String(p.label).slice(0, 200) : undefined,
       },
-      ownerId: p.ownerAccountId ? String(p.ownerAccountId) : undefined,
+      ownerId: p.ownerAccountId ? String(p.ownerAccountId) : page.ownerId ? String(page.ownerId) : undefined,
       fingerprint: hashOf({ macro: p }),
       sourceVersion: page.version,
     });
@@ -192,10 +192,12 @@ export function mapMacros(page, keyToId) {
 
 /**
  * Text readings on a page (deterministic extractor). Readings start UNCONFIRMED.
- * @param {{id:string, version:number, adf:any, subjectKey?:string|null}} page
+ * Owner: the page owner (who alone can confirm or dismiss them).
+ * @param {{id:string, version:number, adf:any, subjectKey?:string|null, ownerId?:string|null}} page
  * @param {Map<string, string>} keyToId
  */
 export function mapReadings(page, keyToId) {
+  const pageOwner = page.ownerId ? { accountId: String(page.ownerId) } : null;
   const text = adfText(page.adf);
   const { candidates, truncated } = extractReadings(text, { defaultSubjectKey: page.subjectKey ?? undefined });
   /** @type {any[]} */
@@ -228,11 +230,14 @@ export function mapReadings(page, keyToId) {
       cid,
       commitment: {
         id: cid, kind: c.kind, subject, value: c.value, strength: 'HARD', status: 'UNCONFIRMED',
-        owner: null,
+        owner: pageOwner,
         src: [`p:${page.id}`, ...new Set(tasks)].sort().join(','),
-        source: { type: 'text', ref: page.id, version: page.version, quote: c.quote, label: 'Reading from page text' },
+        // subjectKey: the scope's subject issue for this page, kept so a later re-read of the page
+        // (accept, sweep, revalidation) resolves the reading the same way without the scope.
+        source: { type: 'text', ref: page.id, version: page.version, quote: c.quote, label: 'Reading from page text', subjectKey: page.subjectKey ?? null },
         flags,
       },
+      ownerId: pageOwner ? pageOwner.accountId : undefined,
       fingerprint: hashOf({ quote: normalizeText(c.quote) }),
       contextHash: hashOf({ context: normalizeText(c.context) }),
       sourceVersion: page.version,
