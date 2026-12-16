@@ -118,7 +118,7 @@ export async function snapshot(store, cids) {
   throw new ImpasseError('STATE_CHANGING', 'The ledger is changing; try again.');
 }
 
-/** Detail write for one commitment (L2). @param {any} detail @param {number|null} prevRev */
+/** Detail write for one commitment (L2). @param {any} detail @param {number|null} prevRev@returns {TxnOp}  */
 export function detailOp(detail, prevRev) {
   return {
     op: 'set',
@@ -135,7 +135,7 @@ const defaultSleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout
  * @typedef {Object} Plan
  * @property {{events:EventDef[], commitments:HeadCommitment[]}} [model]  new full model (omit: unchanged)
  * @property {TxnOp[]} [ops]                                               detail writes + caller ops
- * @property {{type:string, actor:string, summary?:string, ref?:string}} journal
+ * @property {{type:string, actor:string, summary?:string, ref?:string|undefined}} journal
  * @property {any} [result]
  * @property {any} [abort]   if set, nothing is written and this is returned
  */

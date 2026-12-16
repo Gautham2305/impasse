@@ -29,6 +29,7 @@ export async function applyUpdates(deps, updates, o = {}) {
   return mutate(deps.store, async (state) => {
     const byId = new Map(state.commitments.map((c) => [c.id, c]));
     const events = new Map(state.events.map((e) => [e.id, e]));
+    /** @type {import('../store/memory.js').TxnOp[]} */
     const ops = [];
     const changed = [];
     for (const u of updates) {
@@ -88,7 +89,7 @@ export async function applyUpdates(deps, updates, o = {}) {
       changed.push(u.cid);
     }
     const finishing = !!o.claim && o.final !== false;
-    if (o.claim) ops.push(finishing ? fencedJobOp(o.claim, 'SUCCEEDED', { finishedAt: deps.now() }) : fenceCheckOp(o.claim));
+    if (o.claim) ops.push(/** @type {any} */ (finishing ? fencedJobOp(o.claim, 'SUCCEEDED', { finishedAt: deps.now() }) : fenceCheckOp(o.claim)));
     if (changed.length === 0 && !finishing) return { abort: { changed: [] }, journal: { type: 'SOURCE_SYNC', actor: 'app' } };
     return {
       model: { events: [...events.values()], commitments: [...byId.values()] },

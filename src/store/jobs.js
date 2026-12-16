@@ -19,6 +19,7 @@ export const BACKOFF_SECONDS = [30, 60, 120, 300, 600];
 /**
  * The create-once job operation, for callers that enqueue inside their own transaction.
  * @param {{key:string, type:string, payload:Record<string, unknown>, now:number}} job
+ * @returns {import('./memory.js').TxnOp}
  */
 export function enqueueOp({ key, type, payload, now }) {
   return {

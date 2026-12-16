@@ -56,6 +56,7 @@ const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 
 /** Check every listed active commitment against the witness. Returns {math, problems}. */
 export function checkMath(body) {
+  /** @type {string[]} */
   const problems = [];
   if (body?.verdict?.feasibility !== 'HOLDS') return { math: 'FAILED', problems: ['verdict is not HOLDS'] };
   const t = new Map();
@@ -112,13 +113,13 @@ export function checkMath(body) {
 
 /** @param {any} r receipt export @param {string|null} pinned base64 SPKI DER */
 export function verifyReceipt(r, pinned = null) {
-  const out = { receiptId: r?.body?.id ?? null, kid: r?.kid ?? null, integrity: 'INVALID', keyPinned: Boolean(pinned), keyFingerprint: null, math: 'FAILED', problems: [] };
+  const out = { receiptId: r?.body?.id ?? null, kid: r?.kid ?? null, integrity: 'INVALID', keyPinned: Boolean(pinned), keyFingerprint: /** @type {string|null} */ (null), math: 'FAILED', problems: /** @type {string[]} */ ([]) };
   if (!r?.body || r.body.schema !== 'impasse.receipt/1') return { ...out, problems: ['not an Impasse receipt'] };
   let hashOk = false;
   try {
     hashOk = createHash('sha256').update(canonical(r.body), 'utf8').digest('hex') === r.contentHash;
   } catch (e) {
-    out.problems.push(`body is not canonical JSON: ${e.message}`);
+    out.problems.push(`body is not canonical JSON: ${/** @type {Error} */ (e).message}`);
   }
   if (!hashOk) out.problems.push('content hash does not match the body');
   const keyB64 = pinned ?? r.publicKey ?? null;
@@ -131,7 +132,7 @@ export function verifyReceipt(r, pinned = null) {
       const ok = verify(null, Buffer.from(r.contentHash, 'utf8'), createPublicKey({ key: der, format: 'der', type: 'spki' }), Buffer.from(String(r.signature), 'base64'));
       if (ok) out.integrity = 'VALID'; else out.problems.push('signature does not verify with this key');
     } catch (e) {
-      out.problems.push(`key or signature unreadable: ${e.message}`);
+      out.problems.push(`key or signature unreadable: ${/** @type {Error} */ (e).message}`);
     }
   }
   const m = checkMath(r.body);

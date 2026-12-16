@@ -41,7 +41,9 @@ const RESTRICTED_LIMIT = { limit: 5, windowMs: 3600_000 };
 
 /**
  * @typedef {{store:any, now:()=>number, oracle:ReturnType<import('../authz/oracle.js').createOracle>,
- *   refreshSources?: (cids:string[]) => Promise<void>, sleep?: (ms:number)=>Promise<void>}} Deps
+ *   refreshSources?: (cids:string[]) => Promise<void>, sleep?: (ms:number)=>Promise<void>,
+ *   push?: (key:string) => Promise<void>}} Deps
+ * @typedef {{ok:boolean, code:string, [k:string]:any}} Outcome  fields depend on the code (proposalId, state, receiptId, summary, …)
  */
 
 /** @param {string|undefined|null} principal */
@@ -51,8 +53,8 @@ function requirePrincipal(principal) {
   }
 }
 
-/** Domain validation errors (bad dates, numbers, ids) become INVALID_INPUT. @param {any} err */
-const isInputError = (err) => err instanceof InvalidCommitmentError || err?.code === "INVALID_NUMBER" || err?.code === "INVALID_DATE";
+/** Domain validation errors (bad dates, numbers, ids) become INVALID_INPUT. */
+const isInputError = (/** @type {any} */ err) => err instanceof InvalidCommitmentError || err?.code === "INVALID_NUMBER" || err?.code === "INVALID_DATE";
 
 const proposalKey = (/** @type {string} */ id) => id;
 
@@ -108,7 +110,7 @@ export function bindings(p, applied, ownerOf) {
   const promises = check.ok
     ? [...check.graph.commitments.values()]
         .filter((c) => c.promise)
-        .map((c) => ({ cid: c.id, earliest: formatDate(/** @type {number} */ (earliest.get(c.subject.event))) }))
+        .map((c) => ({ cid: c.id, earliest: formatDate(/** @type {number} */ (earliest.get(/** @type {string} */ (c.subject.event)))) }))
         .sort((a, b) => (a.cid < b.cid ? -1 : 1))
     : [];
   const deficits = check.ok ? [] : (check.verdict?.proofs ?? []).map((/** @type {any} */ pr) => pr.deficit);
@@ -154,7 +156,7 @@ function normalizeChanges(deps, principal, state, raw, visibleCids, visibleEvent
         const v = validateCommitment({ ...cur, value: ch.value }, eventIds);
         return { op: 'edit', cid: ch.cid, value: cur.kind === 'RELEASE' || cur.kind === 'DEADLINE' ? ch.value : v.value };
       } catch (err) {
-        if (isInputError(err)) throw new ImpasseError('INVALID_INPUT', `Change ${i + 1}: ${err.message}`);
+        if (isInputError(err)) throw new ImpasseError('INVALID_INPUT', `Change ${i + 1}: ${/** @type {Error} */ (err).message}`);
         throw err;
       }
     }
@@ -177,7 +179,7 @@ function normalizeChanges(deps, principal, state, raw, visibleCids, visibleEvent
       try {
         validateCommitment(/** @type {any} */ (commitment), eventIds);
       } catch (err) {
-        if (isInputError(err)) throw new ImpasseError('INVALID_INPUT', `Change ${i + 1}: ${err.message}`);
+        if (isInputError(err)) throw new ImpasseError('INVALID_INPUT', `Change ${i + 1}: ${/** @type {Error} */ (err).message}`);
         throw err;
       }
       const evs = touchedEvents(commitment);
@@ -210,6 +212,7 @@ async function callerPreview(deps, principal, state, changes) {
  * Create a proposal (state PENDING_APPROVAL).
  * @param {Deps} deps @param {string} principal
  * @param {{changes:any[], assumptions?:string[], scopeId?:string|null, channel?:string, declaredAgent?:string|null, idempotencyKey?:string}} input
+ * @returns {Promise<Outcome>}
  */
 export async function propose(deps, principal, input) {
   requirePrincipal(principal);
@@ -254,6 +257,7 @@ export async function propose(deps, principal, input) {
     receiptId: null,
     conflict: null,
   };
+  /** @type {import('../store/memory.js').TxnOp[]} */
   const ops = [{ op: 'set', entity: 'proposal', key: proposalKey(id), value: proposal, cond: [{ attr: 'stateVersion', op: 'notExists' }] }];
   for (const a of proposal.requiredApprovers) {
     ops.push({ op: 'set', entity: 'approval_req', key: `apr:${id}:${hashOf(a).slice(0, 16)}`, value: { proposalId: id, approverId: a, state: 'OPEN', createdAt: now }, cond: [{ attr: 'state', op: 'notExists' }] });
@@ -343,7 +347,8 @@ async function transition(store, p, patch) {
  * Approve or decline. Approving binds to the exact hash the approver reviewed.
  * The last valid approval triggers an accept attempt.
  * @param {Deps} deps @param {string} principal
- * @param {{proposalId:string, bindingHash?:string, decision:'approve'|'decline', channel?:string, declaredAgent?:string|null}} input
+ * @param {{proposalId:string, bindingHash?:string|null, decision:'approve'|'decline', channel?:string, declaredAgent?:string|null}} input
+ * @returns {Promise<Outcome>}
  */
 export async function approve(deps, principal, input) {
   requirePrincipal(principal);
@@ -379,6 +384,7 @@ export async function approve(deps, principal, input) {
  * Authoritative accept. Idempotent for ACCEPTED proposals.
  * @param {Deps} deps @param {string} principal
  * @param {{proposalId:string, channel?:string, declaredAgent?:string|null}} input
+ * @returns {Promise<Outcome>}
  */
 export async function accept(deps, principal, input) {
   requirePrincipal(principal);
@@ -393,7 +399,7 @@ export async function accept(deps, principal, input) {
   if (deps.refreshSources) {
     const head0 = await readHead(deps.store);
     const byId = new Map(head0.commitments.map((c) => [c.id, c]));
-    const touched = p0.changes.flatMap((/** @type {any} */ c) => (c.op === 'add' ? touchedEvents(c.commitment) : byId.has(c.cid) ? touchedEvents(byId.get(c.cid)) : []));
+    const touched = p0.changes.flatMap((/** @type {any} */ c) => (c.op === 'add' ? touchedEvents(c.commitment) : byId.has(c.cid) ? touchedEvents(/** @type {any} */ (byId.get(c.cid))) : []));
     await deps.refreshSources(cidsInComponentsOf(head0, touched));
   }
 

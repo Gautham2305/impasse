@@ -85,8 +85,7 @@ function Config() {
       <RadioGroup name="strength" options={[{ label: 'Hard', value: 'HARD' }, { label: 'Negotiable', value: 'NEGOTIABLE' }]} defaultValue="HARD" />
       <Label labelFor="flex">Negotiable by up to (days)</Label>
       <Textfield name="flex" placeholder="0" />
-      <Label labelFor="ownerAccountId">Owner</Label>
-      <UserPicker name="ownerAccountId" placeholder="Who answers for this commitment" />
+      <UserPicker label="Owner" name="ownerAccountId" placeholder="Who answers for this commitment" />
     </>
   );
 }

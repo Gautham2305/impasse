@@ -28,7 +28,7 @@ import { analyze } from '../domain/solver.js';
 import { versionKey } from '../domain/ids.js';
 import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 import { liveCommentCheck } from '../services/notify.js';
-import { searchDiagnosis, l13Journey, l16Prepare } from './harness-live.js';
+import { searchDiagnosis, l13Journey, l16Prepare, l16Verify } from './harness-live.js';
 
 const out = (/** @type {Record<string, unknown>} */ o) => console.log(JSON.stringify({ harness: true, ...o }));
 
@@ -41,7 +41,7 @@ const shape = (/** @type {any} */ e) => e && ({
   messageHead: String(e.message ?? '').slice(0, 120),
 });
 
-const cond = (attr, c) => ({ entityName: 'settings', conditions: new Filter().and(attr, c) });
+const cond = (attr, c) => /** @type {any} */ ({ entityName: 'settings', conditions: new Filter().and(attr, c) });
 
 /** @param {any} request */
 export function authorized(request, env = process.env) {
@@ -222,7 +222,7 @@ async function l1Invariants(/** @type {string} */ ns, /** @type {any[]} */ props
 async function l1Accept(/** @type {(p:string)=>any} */ deps, /** @type {any} */ p) {
   for (let round = 0; round < 6; round++) {
     // BUSY_RETRY may be returned or thrown (ImpasseError); both mean "try again".
-    const r = await accept(deps(p.who), p.who, { proposalId: p.id, channel: 'mcp' }).catch((/** @type {any} */ e) => ({ code: e?.code === 'BUSY_RETRY' ? 'BUSY_RETRY' : `THROW:${e?.code ?? e?.name}` }));
+    const r = /** @type {any} */ (await accept(deps(p.who), p.who, { proposalId: p.id, channel: 'mcp' }).catch((/** @type {any} */ e) => ({ code: e?.code === 'BUSY_RETRY' ? 'BUSY_RETRY' : `THROW:${e?.code ?? e?.name}` })));
     if (r.code !== 'BUSY_RETRY') return { code: r.code, receiptId: r.receiptId ?? null, rounds: round + 1 };
     await new Promise((res) => setTimeout(res, 200 + Math.random() * 400));
   }
@@ -303,6 +303,12 @@ export async function devHarnessWork(/** @type {any} */ event) {
     const { steps, ...summary } = r;
     out({ check: name, ms: Date.now() - t0, stepsRun: steps.length, ...summary });
   }
+  if (which === 'l16v') {
+    const t0 = Date.now();
+    const r = await l16Verify(createForgeStore({}), { proposalId: String(event?.body?.proposalId ?? ''), issueKey: String(event?.body?.issue ?? ''), expected: String(event?.body?.expected ?? '') });
+    for (const s of r.steps) out({ check: 'live_l16_verify_step', run, ...s });
+    out({ check: 'live_l16_verify', ms: Date.now() - t0, run, ok: r.ok, stepsRun: r.steps.length });
+  }
   if (which === 'ntf') await timed('live_notify_comments', () => liveCommentCheck(makeStore(`ntf${run}`), run, /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(String(event?.body?.issue ?? '')) ? String(event.body.issue) : undefined));
 }
 
@@ -318,6 +324,11 @@ export async function devHarness(request) {
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
   if (['l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue } });
+  if (which === 'l16v') {
+    const proposalId = /^prop:[0-9A-Z]{26}$/.test(q('prop')) ? q('prop') : '';
+    const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';
+    await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, proposalId, expected } });
+  }
   if (which === 'l16p') {
     // The developer's account id comes in the POST body (never the URL) and is never logged.
     let assignee = '';

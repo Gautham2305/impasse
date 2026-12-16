@@ -5,7 +5,7 @@ import { invoke } from '@forge/bridge';
 const usd = (micros) => `$${(Number(micros || 0) / 1e6).toFixed(4)}`;
 
 function App() {
-  const [r, setR] = useState(null);
+  const [r, setR] = useState(/** @type {any} */ (null));
   const [msg, setMsg] = useState(null);
   const load = () => invoke('admin-overview').then(setR).catch(() => setR({ ok: false, summary: "Couldn't reach Impasse." }));
   useEffect(() => { load(); }, []);
@@ -13,7 +13,7 @@ function App() {
   if (!r.ok) return <SectionMessage appearance="error"><Text>{r.summary}</Text></SectionMessage>;
   const d = r.data;
   const act = async (fn, payload, done) => {
-    const x = await invoke(fn, payload).catch(() => ({ ok: false, summary: "Couldn't reach Impasse." }));
+    const x = /** @type {any} */ (await invoke(fn, payload).catch(() => ({ ok: false, summary: "Couldn't reach Impasse." })));
     setMsg(x.ok ? done : x.summary);
     load();
   };
@@ -32,7 +32,7 @@ function App() {
         <DynamicTable
           head={{ cells: [{ key: 'kid', content: 'Key id' }, { key: 'state', content: 'State' }, { key: 'alg', content: 'Algorithm' }] }}
           rows={(d.keys ?? []).map((k) => ({ key: k.kid, cells: [{ key: 'kid', content: k.kid }, { key: 'state', content: <Lozenge appearance={k.active ? 'success' : 'default'}>{k.active ? 'Active' : k.revokedAt ? 'Revoked' : 'Retired'}</Lozenge> }, { key: 'alg', content: k.alg }] }))}
-          emptyView="No key yet. One is created when the first receipt is issued."
+          emptyView={<Text>No key yet. One is created when the first receipt is issued.</Text>}
         />
         <Inline><Button onClick={() => act('admin-rotate-key', {}, 'Key rotated. Earlier receipts still verify with retired keys.')}>Rotate key</Button></Inline>
       </Stack>

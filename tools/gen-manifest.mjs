@@ -11,6 +11,7 @@ const HANDLER = {
   'impasse-approve': 'approve', 'impasse-accept': 'accept',
 };
 
+/** @param {{appId?:string, harness?:boolean, confluenceTestData?:boolean}} [o] */
 export function buildManifest({ appId, harness = false, confluenceTestData = false } = {}) {
   // Confluence test-data scopes (live test L13 creates a labelled page as the app): development harness only.
   const testDataScopes = harness && confluenceTestData ? ['write:page:confluence', 'read:space:confluence'] : [];

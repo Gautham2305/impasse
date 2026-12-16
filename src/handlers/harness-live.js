@@ -12,7 +12,7 @@
  */
 import {
   asAppSearchDiagnosis, asAppSearchIssues, asAppIssuesById, asAppDateFields, asAppCreateTestIssue, asAppLinkBlocks,
-  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppCreateTestPage,
+  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppCreateTestPage, asAppFieldHistory,
 } from '../adapters/devsite.js';
 import { asAppReadPages } from '../adapters/confluence.js';
 import { asAppReadIssues } from '../adapters/jira.js';
@@ -24,6 +24,7 @@ import { propose, approvalView, approve } from '../services/negotiation.js';
 import { getReceipt } from '../services/receiptview.js';
 import { refreshSources } from '../services/fingerprint.js';
 import { revalidate } from '../services/revalidate.js';
+import { applyToJira } from '../services/writeback.js';
 
 /** Search diagnosis (why an app-side JQL search came back empty). @param {string} key */
 export async function searchDiagnosis(key) {
@@ -34,7 +35,7 @@ export async function searchDiagnosis(key) {
 export const liveSite = () => ({
   createIssue: asAppCreateTestIssue, linkBlocks: asAppLinkBlocks, editIssue: asAppEditTestIssue, assign: asAppAssign, peopleOf: asAppPeopleOf,
   // Stubs until the Confluence test-data scopes are authorized (see adapters/devsite.js).
-  testSpace: asAppTestSpace, createPage: asAppCreateTestPage,
+  testSpace: asAppTestSpace, createPage: asAppCreateTestPage, fieldHistory: asAppFieldHistory,
   search: asAppSearchIssues, issuesById: asAppIssuesById, dateFields: asAppDateFields, readPages: asAppReadPages, readIssues: asAppReadIssues,
 });
 
@@ -123,6 +124,7 @@ export async function l13Journey(store, run, o) {
     const def = { name: `[Impasse test] Atlas L13 ${run}`, jql: `labels = "${label}" ORDER BY created ASC`, pages: [{ pageId: page.id, subjectKey: key.legal.key }] };
 
     // 2. Discovery (waits for the search index to include the new issues).
+    /** @type {any} */
     let preview = null;
     for (let i = 0; i < Math.ceil((o.searchWaitMs ?? 60_000) / 5000); i++) {
       preview = await discoverPreview(deps, def);
@@ -244,6 +246,7 @@ export async function l16Prepare(store, run, o) {
     note('app account is the creator and owner', !!app && app !== o.assignee && people.reporter === app && !people.assignee, { reporterIsCreator: people.reporter === app, assigned: !!people.assignee });
     const deps = { ...appDeps(store, site, app, sleep), push: o.push ?? (async () => {}) };
     const def = { name: `[Impasse test] L16 apply-to-Jira ${run}`, jql: `labels = "${label}" ORDER BY created ASC`, pages: [] };
+    /** @type {any} */
     let preview = null;
     for (let i = 0; i < Math.ceil((o.searchWaitMs ?? 60_000) / 5000); i++) {
       preview = await discoverPreview(deps, def);
@@ -267,4 +270,65 @@ export async function l16Prepare(store, run, o) {
     if (!(/** @type {any} */ (e)?.l13)) steps.push({ step: 'exception', ok: false, error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 300) });
     return { ok: false, run, keys: Object.fromEntries(Object.entries(key).map(([k, v]) => [k, v?.key])), steps };
   }
+}
+
+/**
+ * L16 read-back after the developer clicked "Apply to Jira". Reads Jira and the
+ * real ledger; writes nothing to Jira. The source refresh is the same sync the
+ * hourly sweep runs. The second apply goes through the real service on the live
+ * outbox record with a Jira port that refuses every call, so "no second write"
+ * is shown by the port never being reached. Account ids are compared, never returned.
+ * @param {any} store the production store @param {{proposalId:string, issueKey:string, expected:string, site?:any, sleep?:(ms:number)=>Promise<void>}} o
+ */
+export async function l16Verify(store, o) {
+  const site = o.site ?? liveSite();
+  const sleep = o.sleep ?? ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)));
+  /** @type {any[]} */
+  const steps = [];
+  let ok = true;
+  const note = (/** @type {string} */ step, /** @type {boolean} */ pass, /** @type {any} */ data = {}) => {
+    steps.push({ step, ok: pass, ...data });
+    ok = ok && pass;
+  };
+  try {
+    const prop = await store.get('proposal', o.proposalId);
+    note('proposal accepted', prop?.state === 'ACCEPTED' && !!prop.receiptId, { state: prop?.state ?? 'MISSING', receiptId: prop?.receiptId ?? null });
+    if (!prop?.receiptId) return { ok: false, steps };
+    const people = await site.peopleOf(o.issueKey);
+    note('persisted due date read back', people.duedate === o.expected, { duedate: people.duedate, expected: o.expected });
+    const history = await site.fieldHistory(o.issueKey, 'duedate');
+    const writes = history.filter((/** @type {any} */ h) => h.to === o.expected);
+    note('Jira history: one change to the agreed value, by the developer', writes.length === 1 && writes[0].authorId === people.assignee && writes[0].authorId !== people.creator,
+      { changes: history.map((/** @type {any} */ h) => ({ at: h.at, from: h.from, to: h.to, authorType: h.authorType, byAssignee: h.authorId === people.assignee })) });
+
+    const app = people.creator;
+    const approver = prop.requiredApprovers[0];
+    // The harness has no signed-in user: visibility is read as the app for both principals.
+    const base = appDeps(store, site, app, sleep);
+    const oracle = createOracle({
+      visibleIssues: async (_p, ids) => new Set((await site.issuesById(ids)).map((/** @type {any} */ i) => String(i.id))),
+      visiblePages: async (_p, ids) => new Set((await site.readPages(ids)).map((/** @type {any} */ x) => String(x.id))),
+      browsableProjects: async (_p, keys) => new Set(keys),
+    });
+    const deps = { ...base, oracle };
+    const view = () => getReceipt(deps, app, prop.receiptId);
+    const before = await view();
+    note('receipt write-back APPLIED', before.status.writeBack === 'APPLIED', { status: before.status, statusLine: before.statusLine, fields: before.writeBackFields });
+    await base.refreshSources(before.commitments.map((/** @type {any} */ c) => c.id));
+    const after = await view();
+    note('receipt still current and valid after a source re-read', after.status.freshness === 'CURRENT' && after.valid === true, { status: after.status, statusLine: after.statusLine });
+
+    let portCalls = 0;
+    const refuse = async () => {
+      portCalls += 1;
+      throw new Error('no Jira call expected');
+    };
+    const again = await applyToJira({ ...deps, io: { canEdit: refuse, read: refuse, write: refuse } }, approver, { receiptId: prop.receiptId });
+    const historyAfter = await site.fieldHistory(o.issueKey, 'duedate');
+    note('second apply: APPLIED with no Jira call and no new history entry', again.writeBack === 'APPLIED' && portCalls === 0 && historyAfter.length === history.length,
+      { writeBack: again.writeBack, fields: again.fields, portCalls, historyEntries: historyAfter.length });
+  } catch (e) {
+    note('exception', false, { error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 300) });
+  }
+  return { ok, steps };
 }

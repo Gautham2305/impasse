@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryStore } from '../src/store/memory.js';
-import { l13Journey, l16Prepare } from '../src/handlers/harness-live.js';
+import { l13Journey, l16Prepare, l16Verify } from '../src/handlers/harness-live.js';
+import { applyToJira } from '../src/services/writeback.js';
 import { approvalView, approve } from '../src/services/negotiation.js';
 import { createOracle } from '../src/authz/oracle.js';
 
@@ -26,7 +27,7 @@ export function fakeSite({ searchLagCalls = 1 } = {}) {
       issues.set(key, { id, key, fields: { summary: `[Impasse test] ${summary}`, labels: ['impasse-test', ...labels], duedate: duedate ?? null, timeoriginalestimate: estimateDays ? estimateDays * 28800 : null, issuelinks: [], reporter: { accountId: APP }, assignee: null, project: { key: projectKey, name: 'Platform' }, updated: new Date().toISOString() } });
       return { id, key };
     },
-    peopleOf: async (key) => ({ assignee: issues.get(key).fields.assignee?.accountId ?? null, creator: APP, creatorType: 'app', reporter: APP, reporterType: 'app', estimateSeconds: issues.get(key).fields.timeoriginalestimate }),
+    peopleOf: async (key) => ({ assignee: issues.get(key).fields.assignee?.accountId ?? null, creator: APP, creatorType: 'app', reporter: APP, reporterType: 'app', estimateSeconds: issues.get(key).fields.timeoriginalestimate, duedate: issues.get(key).fields.duedate }),
     linkBlocks: async (a, b) => {
       const id = String(++nextLink);
       const A = issues.get(a);
@@ -106,4 +107,33 @@ test('L16 preparation leaves a proposal only the developer can approve (logic ch
   const v = await approvalView(base, 'dev-account-0001', r.proposalId);
   const a = await approve(base, 'dev-account-0001', { proposalId: r.proposalId, bindingHash: v.bindingHash, decision: 'approve' });
   assert.equal(a.state, 'ACCEPTED');
+});
+
+test('L16 read-back: passes after a user apply, and fails when Jira does not hold the value (logic check only)', async () => {
+  const site = fakeSite();
+  const store = createMemoryStore();
+  const dev = 'dev-account-0001';
+  const prep = await l16Prepare(store, 'test4', { projectKey: 'PLAT', assignee: dev, site, sleep: async () => {} });
+  const seeAll = createOracle({ visibleIssues: async (_p, ids) => new Set(ids), visiblePages: async (_p, ids) => new Set(ids), browsableProjects: async (_p, k) => new Set(k) });
+  const base = { store, oracle: seeAll, now: () => Date.now(), sleep: async () => {}, readIssues: site.readIssues, readPages: site.readPages };
+  const v = await approvalView(base, dev, prep.proposalId);
+  const a = await approve(base, dev, { proposalId: prep.proposalId, bindingHash: v.bindingHash, decision: 'approve' });
+  const release = site.issues.get(prep.keys.release);
+  const history = [];
+  site.fieldHistory = async () => [...history];
+  const opts = { proposalId: prep.proposalId, issueKey: prep.keys.release, expected: '2027-03-08', site, sleep: async () => {} };
+  const not = await l16Verify(store, opts);
+  assert.equal(not.ok, false, 'nothing applied yet');
+  await applyToJira({ ...base, io: {
+    canEdit: async () => true,
+    read: async () => structuredClone(release.fields),
+    write: async (_id, f) => {
+      history.push({ at: 't', from: release.fields.duedate, to: f.duedate, authorId: dev, authorType: 'atlassian' });
+      release.fields.duedate = f.duedate;
+      return 'OK';
+    },
+  } }, dev, { receiptId: a.receiptId });
+  const r = await l16Verify(store, opts);
+  assert.equal(r.ok, true, JSON.stringify(r.steps.filter((s) => !s.ok)));
+  assert.ok(!JSON.stringify(r).includes(dev), 'the developer account id is never returned');
 });

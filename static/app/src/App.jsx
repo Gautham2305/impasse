@@ -164,7 +164,7 @@ function Options({ options, onApply }) {
 /* ---------- scope view ---------- */
 
 function ScopeView({ id, sample, onBack }) {
-  const [state, setState] = useState({ loading: true });
+  const [state, setState] = useState(/** @type {any} */ ({ loading: true }));
   const [relax, setRelax] = useState({});
   const [beyond, setBeyond] = useState(false);
   const [active, setActive] = useState(null);
@@ -307,6 +307,7 @@ function Inbox({ onBack, openReceipt }) {
 
 /* ---------- receipt ---------- */
 
+/** @type {[string, string, (v: any) => boolean][]} */
 const DIMS = [
   ['integrity', 'Integrity', (v) => v === 'VALID'],
   ['math', 'Math', (v) => v === 'PROVEN'],
@@ -456,7 +457,7 @@ function Home({ go }) {
 }
 
 export default function App() {
-  const [route, setRoute] = useState({ name: 'home' });
+  const [route, setRoute] = useState(/** @type {{name:string, id?:string, sample?:boolean}} */ ({ name: 'home' }));
   const home = () => setRoute({ name: 'home' });
   if (route.name === 'scope') return <ScopeView key={route.id} id={route.id} sample={!!route.sample} onBack={home} />;
   if (route.name === 'inbox') return <Inbox onBack={home} openReceipt={(id) => setRoute({ name: 'receipt', id })} />;

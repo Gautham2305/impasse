@@ -89,7 +89,7 @@ export async function confirmReading(deps, principal, input) {
 export async function declareLever(deps, principal, input) {
   const strength = input?.strength === 'NEGOTIABLE' ? 'NEGOTIABLE' : input?.strength === 'HARD' ? 'HARD' : null;
   if (!strength) throw new ImpasseError('INVALID_INPUT', 'Choose HARD or NEGOTIABLE.');
-  const flex = strength === 'NEGOTIABLE' ? input.flex : 0;
+  const flex = /** @type {number} */ (strength === 'NEGOTIABLE' ? input.flex : 0);
   const cost = strength === 'NEGOTIABLE' ? input.cost ?? 1 : 1;
   if (!Number.isSafeInteger(flex) || flex < (strength === 'NEGOTIABLE' ? 1 : 0) || flex > MAX_FLEX) {
     throw new ImpasseError('INVALID_INPUT', `Flexibility is a whole number of days from 1 to ${MAX_FLEX}.`);

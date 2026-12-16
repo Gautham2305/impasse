@@ -211,6 +211,14 @@ export async function asAppPeopleOf(key) {
   };
 }
 
+/** History of one field of a test issue, oldest first (read only). @param {string} key @param {string} field */
+export async function asAppFieldHistory(key, field) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/changelog?maxResults=100`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'CHANGELOG');
+  return (body.values ?? []).flatMap((/** @type {any} */ h) =>
+    (h.items ?? []).filter((/** @type {any} */ i) => i.field === field).map((/** @type {any} */ i) => ({ at: h.created, from: i.from ?? null, to: i.to ?? null, authorId: h.author?.accountId ?? null, authorType: h.author?.accountType ?? null })));
+}
+
 // Confluence test data: needs the development-only scopes write:page:confluence and
 // read:space:confluence (gen-manifest --confluence-test-data). Never in production.
 // ---- Confluence test data (as the app; development-only scopes write:page:confluence, read:space:confluence) ----

@@ -66,6 +66,7 @@ export const contentHashOf = (body) => sha256Hex(canonicalize(body));
 /**
  * Sign and wrap a body into the stored receipt record (not yet written).
  * @param {any} store @param {any} body @param {{now:number}} o
+ * @returns {Promise<{authorization:{status:string, needs:string[]}, [k:string]:any}>}
  */
 export async function sealReceipt(store, body, { now }) {
   const contentHash = contentHashOf(body);

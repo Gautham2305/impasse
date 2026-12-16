@@ -30,10 +30,10 @@ export async function recoveryChecks(store, { sleep }) {
 
   // L15: expired lease is reclaimed with a higher fence; the late worker's commit fails atomically.
   await enqueue(store, { key: 'lease:1', type: 'sync', payload: {}, now: Date.now() });
-  const w1 = await claim(store, 'lease:1', { now: Date.now(), leaseMs: 800 });
+  const w1 = /** @type {any} */ (await claim(store, 'lease:1', { now: Date.now(), leaseMs: 800 }));
   const early = await claim(store, 'lease:1', { now: Date.now(), leaseMs: 800 });
   await sleep(1200);
-  const w2 = await claim(store, 'lease:1', { now: Date.now(), leaseMs: 60_000 });
+  const w2 = /** @type {any} */ (await claim(store, 'lease:1', { now: Date.now(), leaseMs: 60_000 }));
   const resultOp = (/** @type {string} */ v) => ({ op: 'set', entity: 'settings', key: 'lease-result', value: { version: 1, v } });
   const late = await complete(store, w1, [resultOp('stale')], { now: Date.now() }).then(() => 'COMMITTED', (e) => e?.code ?? e?.name);
   const afterLate = await store.get('settings', 'lease-result');
@@ -118,7 +118,7 @@ export async function negotiationChecks(deps) {
   const a1 = await view('sample-legal', p0.proposalId);
   const final = await approve(deps('sample-legal'), 'sample-legal', { proposalId: p0.proposalId, bindingHash: a1.bindingHash, decision: 'approve' });
   const after = analyze(compile(await readHead(deps('app').store))).feasibility;
-  const rc = final.receiptId ? await getReceipt(deps('sample-legal'), 'sample-legal', final.receiptId).catch((/** @type {any} */ e) => ({ error: e?.code ?? e?.name })) : null;
+  const rc = final.receiptId ? /** @type {any} */ (await getReceipt(deps('sample-legal'), 'sample-legal', final.receiptId).catch((/** @type {any} */ e) => ({ error: e?.code ?? e?.name }))) : null;
   r.l4 = { stateAfterOtherApproval: afterMkt.state, staleApprovalCode: staleTry.code ?? staleTry.state, bindingChanged: a1.bindingHash !== a0.bindingHash, finalState: final.state, nonMaterialKept: r.nonMaterialKept };
   r.l4.pass = r.nonMaterialKept && afterMkt.state === 'PENDING_APPROVAL' && staleTry.code === 'BINDING_CHANGED' && r.l4.bindingChanged && final.state === 'ACCEPTED';
   r.journey = { before, after, receiptId: Boolean(final.receiptId), receiptValid: rc?.valid ?? null, receiptStatus: rc?.status ? { integrity: rc.status.integrity, math: rc.status.math, authorization: rc.status.authorization, freshness: rc.status.freshness, lifecycle: rc.status.lifecycle } : (rc?.error ?? null) };

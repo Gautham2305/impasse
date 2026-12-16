@@ -18,7 +18,7 @@ export function solve(g, relax) {
   for (const [cid, d] of Object.entries(relax)) if (d) m.set(cid, d);
   const g2 = m.size ? withRelaxation(g, m) : g;
   const v = analyze(g2);
-  const out = { ...summarize(g2, v), canvas: canvasData(g2, v) };
+  const out = /** @type {any} */ ({ ...summarize(g2, v), canvas: canvasData(g2, v) });
   out.ms = performance.now() - t0;
   return out;
 }
