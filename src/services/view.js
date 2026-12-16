@@ -47,6 +47,25 @@ export async function visibleModel(oracle, principal, model, opts = {}) {
   };
 }
 
+/**
+ * Owner, source and label live in the detail records, not in the compact ledger
+ * head. Join them for display and ownership checks. Pass only commitments that
+ * `visibleModel` returned (D0); head values are kept, so verdicts are unchanged.
+ * @param {any} store @param {any[]} commitments
+ */
+export async function withDetails(store, commitments) {
+  const out = [];
+  for (let i = 0; i < commitments.length; i += 25) {
+    const chunk = commitments.slice(i, i + 25);
+    const details = await Promise.all(chunk.map((c) => store.get('commitment', c.id)));
+    chunk.forEach((c, j) => {
+      const d = details[j];
+      out.push(d ? { ...c, owner: d.owner, source: d.source, label: d.label } : c);
+    });
+  }
+  return out;
+}
+
 /** The machine-readable basis fields every response carries (A4). */
 export const CALLER_VISIBLE = Object.freeze({
   basis: 'caller_visible',

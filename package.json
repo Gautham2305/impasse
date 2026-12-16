@@ -6,9 +6,9 @@
   "description": "Impasse: commitment verification for teams and their agents (Atlassian Forge).",
   "license": "UNLICENSED",
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\"",
+    "test": "node --test --experimental-test-module-mocks \"test/**/*.test.js\"",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "verify": "npm run typecheck && node --test \"test/**/*.test.js\" && node scripts/check-secrets.mjs",
+    "verify": "npm run typecheck && node --test --experimental-test-module-mocks \"test/**/*.test.js\" && node scripts/check-secrets.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.frontend.json"
   },
   "engines": {
