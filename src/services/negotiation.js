@@ -16,6 +16,8 @@
  *   no numbers, ids, owners or counts, rate-limited per (principal, component).
  */
 import { statement } from '../domain/explain.js';
+import { notifyTargets, notifyKey } from './notify.js';
+import { enqueueOp } from '../store/jobs.js';
 import { ulid, touchedEvents } from '../domain/ids.js';
 import { hashOf, shortCode } from '../domain/canonical.js';
 import { compile } from '../domain/compile.js';
@@ -256,12 +258,16 @@ export async function propose(deps, principal, input) {
   for (const a of proposal.requiredApprovers) {
     ops.push({ op: 'set', entity: 'approval_req', key: `apr:${id}:${hashOf(a).slice(0, 16)}`, value: { proposalId: id, approverId: a, state: 'OPEN', createdAt: now }, cond: [{ attr: 'state', op: 'notExists' }] });
   }
+  // Approval notifications are queued in the same transaction (at-least-once; the sweep re-pushes).
+  const notifyJobs = notifyTargets(edits, details, principal).map((issueId) => notifyKey(id, 1, issueId));
+  for (const key of notifyJobs) ops.push(enqueueOp({ key, type: 'notify', payload: { proposalId: id, revision: 1, issueId: key.split(':').pop() }, now }));
   try {
     await deps.store.transact(ops);
   } catch (err) {
     if (err instanceof TxnConflictError && input.idempotencyKey) return { ok: true, code: 'OK', proposalId: id, state: 'PENDING_APPROVAL', idempotent: true };
     throw err;
   }
+  for (const key of notifyJobs) await deps.push?.(key).catch(() => {});
   return {
     ok: true,
     code: 'OK',
@@ -465,7 +471,8 @@ export async function accept(deps, principal, input) {
         op: 'set',
         entity: 'proposal',
         key: proposalKey(p.id),
-        value: { ...p, approvals, state: 'ACCEPTED', receiptId, acceptedAt: deps.now(), acceptedBy: principal, stateVersion: p.stateVersion + 1 },
+        // appliedFrom: each edited commitment's value just before this accept (write-back pre-value, A5).
+        value: { ...p, approvals, state: 'ACCEPTED', receiptId, acceptedAt: deps.now(), acceptedBy: principal, stateVersion: p.stateVersion + 1, appliedFrom: Object.fromEntries(editCids.map((/** @type {string} */ cid) => [cid, details.get(cid)?.value ?? null])) },
         cond: [{ attr: 'stateVersion', op: 'equalTo', value: p.stateVersion }],
       });
       ops.push({ op: 'set', entity: 'receipt', key: receiptId, value: record, cond: [{ attr: 'lifecycle', op: 'notExists' }] });

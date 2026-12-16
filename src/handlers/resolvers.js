@@ -17,6 +17,8 @@ import { readHead } from '../store/ledger.js';
 import { visibleModel } from '../services/view.js';
 import { sampleStatus, sampleSimulate } from '../services/sample.js';
 import { macroStatus, issueCommitments } from '../services/surfaces.js';
+import { applyToJira } from '../services/writeback.js';
+import { getReceipt } from '../services/receiptview.js';
 import { publicKeys, rotateKey } from '../services/keyring.js';
 import { asUserIsAdmin } from '../adapters/jira.js';
 import { retryDead } from '../store/jobs.js';
@@ -72,6 +74,9 @@ ui('propose-relax', async (d, who, i) => {
 // Location comes from the product context, never from the payload.
 ui('macro-status', async (d, who, _i, ctx) => macroStatus(d, who, { pageId: String(ctx.extension?.content?.id ?? ''), localId: String(ctx.localId ?? '') }));
 ui('issue-commitments', async (d, who, _i, ctx) => issueCommitments(d, who, String(ctx.extension?.issue?.id ?? '')));
+// Receipts and "Apply to Jira" (synchronous, as the clicking user: A5).
+ui('receipt', async (d, who, i) => getReceipt(d, who, String(i.receiptId ?? '')));
+ui('apply-to-jira', async (d, who, i) => applyToJira(d, who, { receiptId: String(i.receiptId ?? '') }));
 ui('approval-view', async (d, who, i) => approvalView(d, who, String(i.proposalId ?? '')));
 ui('withdraw', async (d, who, i) => withdraw(d, who, String(i.proposalId ?? '')));
 

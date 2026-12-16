@@ -6,7 +6,7 @@
  * (enforced by test/boundaries.test.js).
  */
 import api, { route } from '@forge/api';
-import { json, JSON_HEADERS, safeIds } from './http.js';
+import { json, JSON_HEADERS, safeIds, SourceError } from './http.js';
 
 const ISSUE_FIELDS = ['summary', 'duedate', 'timeoriginalestimate', 'issuelinks', 'assignee', 'reporter', 'project', 'updated', 'status'];
 
@@ -115,4 +115,83 @@ export async function asUserProbeStatus() {
   } catch (e) {
     return `throw:${/** @type {any} */ (e)?.name ?? 'Error'}`;
   }
+}
+
+// ---- Write-back (as the user, A5) ----------------------------------------------------
+
+/** Current values of these fields on one issue, read as the user. @param {string} issueId @param {string[]} fields */
+export async function asUserReadFields(issueId, fields) {
+  const [issue] = await searchByIds(api.asUser(), [issueId], fields);
+  if (!issue) throw new SourceError('NOT_FOUND', 404);
+  return issue.fields ?? {};
+}
+
+/**
+ * Edit fields as the user. Returns an outcome, never throws for HTTP results:
+ * OK (204), NOT_EDITABLE (400: field not on the edit screen or invalid), FORBIDDEN, or AMBIGUOUS
+ * (5xx, 429, network or timeout: the write may or may not have happened).
+ * @param {string} issueId @param {Record<string, any>} fields
+ */
+export async function asUserEditFields(issueId, fields) {
+  safeIds([issueId]);
+  try {
+    const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueId}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ fields }) });
+    if (res.status === 204 || res.ok) return 'OK';
+    if (res.status === 400) return 'NOT_EDITABLE';
+    if (res.status === 401 || res.status === 403 || res.status === 404) return 'FORBIDDEN';
+    return 'AMBIGUOUS';
+  } catch {
+    return 'AMBIGUOUS';
+  }
+}
+
+// ---- Notification comments (as the app; services/notify only) -----------------------
+
+export const OUTBOX_PROPERTY = 'impasse.outbox';
+
+/** The newest app-authored comments on an issue (ids and creation times only). @param {string} issueId */
+export async function asAppListAppComments(issueId) {
+  safeIds([issueId]);
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment?orderBy=-created&maxResults=50`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'COMMENTS');
+  return (body.comments ?? []).filter((/** @type {any} */ c) => c?.author?.accountType === 'app').map((/** @type {any} */ c) => ({ id: String(c.id), created: String(c.created ?? '') }));
+}
+
+/** The Impasse outbox marker on a comment, or null. @param {string} commentId */
+export async function asAppCommentMarker(commentId) {
+  safeIds([commentId]);
+  const res = await api.asApp().requestJira(route`/rest/api/3/comment/${commentId}/properties/${OUTBOX_PROPERTY}`, { headers: { Accept: 'application/json' } });
+  if (res.status === 404) return null;
+  const body = await json(res, 'COMMENT_PROPERTY');
+  return typeof body?.value?.id === 'string' ? body.value.id : null;
+}
+
+/** Post a comment as the app with the outbox marker. @param {string} issueId @param {any} adf @param {string} marker */
+export async function asAppAddMarkedComment(issueId, adf, marker) {
+  safeIds([issueId]);
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ body: adf, properties: [{ key: OUTBOX_PROPERTY, value: { id: marker } }] }),
+  });
+  const body = await json(res, 'ADD_COMMENT');
+  return String(body.id);
+}
+
+/** Delete a comment the app authored (duplicate reconciliation). @param {string} issueId @param {string} commentId */
+export async function asAppDeleteComment(issueId, commentId) {
+  safeIds([issueId, commentId]);
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment/${commentId}`, { method: 'DELETE' });
+  return res.status === 204 || res.status === 404;
+}
+
+/** The most recently created issue the app can see (development harness only). */
+export async function asAppNewestIssueId() {
+  const res = await api.asApp().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ jql: 'created >= -36500d ORDER BY created DESC', fields: ['id'], maxResults: 1 }),
+  });
+  const body = await json(res, 'SEARCH');
+  return body.issues?.[0]?.id ? String(body.issues[0].id) : null;
 }

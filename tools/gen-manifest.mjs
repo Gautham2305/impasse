@@ -79,7 +79,7 @@ export function buildManifest({ appId, harness = false } = {}) {
       { key: 'admin', path: 'src/frontend/admin.jsx' },
       { key: 'macro', path: 'src/frontend/macro.jsx' },
     ],
-    permissions: { scopes: ['read:jira-work', 'read:page:confluence', 'read:confluence-content.summary', 'storage:app'] },
+    permissions: { scopes: ['read:jira-work', 'write:jira-work', 'read:page:confluence', 'read:confluence-content.summary', 'storage:app'] },
     app: {
       ...(appId ? { id: appId } : {}),
       rovo: { tag: 'impasse', description: 'Prove whether Jira and Confluence commitments can all hold; negotiate a way out.', keywords: ['commitments', 'feasibility', 'deadlines', 'negotiation'] },

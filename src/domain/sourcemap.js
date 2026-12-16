@@ -13,6 +13,20 @@ import { extractReadings, normalizeText } from './extract.js';
 export const MACRO_KEY = 'impasse-commitment';
 export const ESTIMATE_ASSUMPTION = '1 estimate day = 1 calendar day (8 h)';
 
+/** Jira field commitments Impasse can write back, by cid suffix. */
+export const FIELD_NAMES = Object.freeze({ due: 'Due date', start: 'Start date', est: 'Original estimate' });
+export const FIELD_CID = /^j:(\d{1,18}):(due|start|est)$/;
+
+/**
+ * The fingerprint sync records for a Jira field holding `value` (same formula as mapIssues).
+ * Null for anything that is not a writable Jira field commitment.
+ * @param {string} cid @param {any} value
+ */
+export function fieldFingerprint(cid, value) {
+  const m = FIELD_CID.exec(cid);
+  return m ? hashOf({ f: FIELD_NAMES[/** @type {'due'|'start'|'est'} */ (m[2])], v: value }) : null;
+}
+
 /**
  * @param {any[]} issues   Jira search results
  * @param {{startFieldId?: string|null}} [opts]
@@ -62,14 +76,14 @@ export function mapIssues(issues, opts = {}) {
       }
     };
     const due = date(f.duedate, 'due');
-    updates.push(due ? base(`j:${id}:due`, { kind: 'DEADLINE', subject: { event: `e:${id}:f` }, value: due }, 'Due date') : { cid: `j:${id}:due`, absent: true });
+    updates.push(due ? base(`j:${id}:due`, { kind: 'DEADLINE', subject: { event: `e:${id}:f` }, value: due }, FIELD_NAMES.due) : { cid: `j:${id}:due`, absent: true });
     const startRaw = opts.startFieldId ? f[opts.startFieldId] : null;
     const start = date(startRaw, 'start');
-    updates.push(start ? base(`j:${id}:start`, { kind: 'RELEASE', subject: { event: `e:${id}:s` }, value: start }, 'Start date') : { cid: `j:${id}:start`, absent: true });
+    updates.push(start ? base(`j:${id}:start`, { kind: 'RELEASE', subject: { event: `e:${id}:s` }, value: start }, FIELD_NAMES.start) : { cid: `j:${id}:start`, absent: true });
     const est = f.timeoriginalestimate;
     if (Number.isSafeInteger(est) && est > 0) {
       const days = Math.ceil(est / 28800);
-      if (days <= 3650) updates.push({ ...base(`j:${id}:est`, { kind: 'DURATION', subject: { task: id }, value: days }, 'Original estimate'), assumption: ESTIMATE_ASSUMPTION });
+      if (days <= 3650) updates.push({ ...base(`j:${id}:est`, { kind: 'DURATION', subject: { task: id }, value: days }, FIELD_NAMES.est), assumption: ESTIMATE_ASSUMPTION });
       else invalid.push({ ref: `${i.key}:estimate`, reason: 'INVALID_NUMBER' });
     } else updates.push({ cid: `j:${id}:est`, absent: true });
     for (const l of f.issuelinks ?? []) {

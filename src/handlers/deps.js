@@ -1,5 +1,6 @@
 // @ts-check
 /** Per-invocation wiring of services to live Forge adapters. */
+import { Queue } from '@forge/events';
 import { createForgeStore } from '../store/forge.js';
 import { createOracle } from '../authz/oracle.js';
 import { liveBackend } from '../authz/live.js';
@@ -12,10 +13,15 @@ export const log = (o) => console.log(JSON.stringify({ app: 'impasse', ...o }));
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Hand a stored job to the work queue (the sweep re-pushes anything lost). @param {string} key */
+const push = async (key) => {
+  await new Queue({ key: 'impasse-work' }).push({ body: { key } });
+};
+
 /** @param {{accountId?: string|null, channel: string}} o */
 export function makeDeps({ accountId, channel }) {
   const store = createForgeStore({ log });
-  const base = { store, now: () => Date.now(), sleep, log, channel };
+  const base = { store, now: () => Date.now(), sleep, log, channel, push };
   return {
     ...base,
     oracle: createOracle(liveBackend(accountId ?? '')),

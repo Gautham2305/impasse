@@ -12,6 +12,7 @@ import { ImpasseError } from '../store/errors.js';
 import { refreshSources } from './fingerprint.js';
 import { revalidate } from './revalidate.js';
 import { expireProposals } from './negotiation.js';
+import { runNotify } from './notify.js';
 
 export const LEASE_MS = 120_000;
 const HOUR = 3_600_000;
@@ -56,6 +57,11 @@ export async function runJob(deps, key, push) {
       if (!r.finishedJob) await complete(deps.store, c, [], { now: deps.now() });
       const out = await revalidate(deps, rec.id);
       return { done: true, outcome: out.status };
+    }
+    if (c.job.type === 'notify') {
+      const r = await runNotify(deps, c.job.payload, key);
+      await complete(deps.store, c, [], { now: deps.now() });
+      return { done: true, outcome: r.outcome };
     }
     await complete(deps.store, c, [], { now: deps.now() });
     return { done: true, outcome: 'UNKNOWN_TYPE' };

@@ -15,6 +15,7 @@ import { canonicalize, sha256Hex } from '../domain/canonical.js';
 import { compile } from '../domain/compile.js';
 import { verifyWitness } from '../domain/verifier.js';
 import { parseDate, formatDate } from '../domain/dates.js';
+import { fieldFingerprint } from '../domain/sourcemap.js';
 import { signHash, verifySignature } from './keyring.js';
 
 export const RECEIPT_SCHEMA = 'impasse.receipt/1';
@@ -100,6 +101,20 @@ export function checkMath(body) {
 }
 
 /**
+ * A Jira field that was written back (or edited by hand) to exactly the agreed value:
+ * sync records the new fingerprint and bumps rev, but nothing the agreement states
+ * has changed. Every field the receipt records must still match, and the source must
+ * now say the agreed value.
+ * @param {any} c receipt commitment @param {any} d current detail
+ */
+export function sourceAligned(c, d) {
+  const agreed = fieldFingerprint(c.id, c.value);
+  if (!agreed || (d.fingerprint ?? null) !== agreed) return false;
+  return canonicalize([d.kind, d.subject, d.value, d.strength, d.flex ?? 0, d.cost ?? 1, d.status, !!d.promise, d.owner?.accountId ?? null])
+    === canonicalize([c.kind, c.subject, c.value, c.strength, c.flex, c.cost, c.status, c.promise, c.ownerId]);
+}
+
+/**
  * Freshness for the caller: every listed commitment must still be at the same
  * rev and fingerprint and active. Missing reads → UNKNOWN.
  * @param {any} body
@@ -117,7 +132,9 @@ export function checkFreshness(body, current) {
     }
     if (d.status === 'SOURCE_DELETED') changed.push({ cid: c.id, reason: 'SOURCE_DELETED' });
     else if (d.status === 'DISMISSED') changed.push({ cid: c.id, reason: 'DISMISSED' });
-    else if (d.rev !== c.rev || (d.fingerprint ?? null) !== c.fingerprint) changed.push({ cid: c.id, reason: 'CHANGED', from: c.value, to: d.value });
+    else if (d.rev !== c.rev || (d.fingerprint ?? null) !== c.fingerprint) {
+      if (!sourceAligned(c, d)) changed.push({ cid: c.id, reason: 'CHANGED', from: c.value, to: d.value });
+    }
   }
   if (changed.length) return { status: 'STALE', changed };
   return { status: unknown ? 'UNKNOWN' : 'CURRENT', changed };

@@ -256,7 +256,7 @@ function ScopeView({ id, sample, onBack }) {
 
 /* ---------- inbox ---------- */
 
-function Inbox({ onBack }) {
+function Inbox({ onBack, openReceipt }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [done, setDone] = useState({});
@@ -288,7 +288,10 @@ function Inbox({ onBack }) {
             <p className="subtle">{it.notice}</p>
             <p className="code">Binding code <strong>{it.bindingCode}</strong></p>
             {r ? (
-              <Banner tone={r.ok ? 'success' : 'error'}>{r.summary}</Banner>
+              <>
+                <Banner tone={r.ok ? 'success' : 'error'}>{r.summary}</Banner>
+                {r.ok && r.data?.receiptId && <div className="actions"><button type="button" className="btn" onClick={() => openReceipt(r.data.receiptId)}>View receipt</button></div>}
+              </>
             ) : (
               <div className="actions">
                 <button type="button" className="btn subtle-btn" onClick={() => decide(it, 'decline')}>Decline</button>
@@ -298,6 +301,71 @@ function Inbox({ onBack }) {
           </article>
         );
       })}
+    </main>
+  );
+}
+
+/* ---------- receipt ---------- */
+
+const DIMS = [
+  ['integrity', 'Integrity', (v) => v === 'VALID'],
+  ['math', 'Math', (v) => v === 'PROVEN'],
+  ['authorization', 'Approvals', (v) => v === 'APPROVED'],
+  ['freshness', 'Sources', (v) => v === 'CURRENT'],
+  ['lifecycle', 'Lifecycle', (v) => v === 'ACTIVE'],
+];
+const WB_TEXT = {
+  NOT_REQUESTED: 'Not applied to Jira', APPLIED: 'Applied to Jira', PARTIAL: 'Partly applied to Jira', FAILED: 'Not applied to Jira', AMBIGUOUS: 'Jira result unclear: check again',
+};
+const FIELD_TEXT = {
+  APPLIED: 'Applied', CONFLICT: 'Changed in Jira since the agreement; left as is', FORBIDDEN: "You can't edit this issue", NOT_EDITABLE: "This field can't be edited here", FAILED: 'Not written; try again', AMBIGUOUS: 'Unclear; try again to check', APPLYING: 'In progress',
+};
+
+function ReceiptView({ id, onBack }) {
+  const [r, setR] = useState(null);
+  const [applying, setApplying] = useState(false);
+  const [applied, setApplied] = useState(null);
+  const load = useCallback(async () => setR(await call('receipt', { receiptId: id })), [id]);
+  useEffect(() => { load(); }, [load]);
+  const apply = async () => {
+    setApplying(true);
+    const x = await call('apply-to-jira', { receiptId: id });
+    setApplying(false);
+    setApplied(x);
+    load();
+  };
+  const d = r?.ok ? r.data : null;
+  return (
+    <main className="page">
+      <nav className="crumbs"><button type="button" className="link" onClick={onBack}>← Impasse</button><span>Receipt</span></nav>
+      {!r && <Skeleton />}
+      {r && !r.ok && <Banner tone="error">{r.summary ?? 'Receipt not found.'}</Banner>}
+      {d && (
+        <>
+          <h1 className="headline small">{d.statusLine}</h1>
+          <p className="subtle">Issued {new Date(d.issuedAt).toUTCString().slice(0, 16)} · <span className="code"><strong>{d.receiptId.slice(5, 17)}</strong></span></p>
+          <ul className="dims" aria-label="Receipt checks">
+            {DIMS.map(([k, label, ok]) => <li key={k}><Lozenge tone={ok(d.status[k]) ? 'success' : 'danger'}>{label}: {String(d.status[k]).toLowerCase().replace('_', ' ')}</Lozenge></li>)}
+          </ul>
+          <section className="panel">
+            <h2>Jira</h2>
+            <p><Lozenge tone={d.status.writeBack === 'APPLIED' ? 'success' : d.status.writeBack === 'NOT_REQUESTED' ? 'neutral' : 'warning'}>{WB_TEXT[d.status.writeBack] ?? d.status.writeBack}</Lozenge></p>
+            <p className="subtle">Applying sets the agreed due dates, start dates and estimates on their issues, as you, after checking that each still holds the value it had when the agreement was accepted. Anything changed since is left alone. Whether it is applied never changes whether the agreement is valid.</p>
+            {(applied?.data?.fields ?? d.writeBackFields ?? []).map((f) => <p key={f.cid} className="subtle">{f.cid.replace(/^j:\d+:/, '')}: {FIELD_TEXT[f.state] ?? f.state}</p>)}
+            {applied && !applied.ok && <Banner tone="error">{applied.summary}</Banner>}
+            {applied?.ok && applied.data.note && <Banner>{applied.data.note}</Banner>}
+            <div className="actions">
+              <button type="button" className="btn primary" disabled={!d.valid || applying || d.status.writeBack === 'APPLIED'} onClick={apply}>{applying ? 'Applying…' : 'Apply to Jira'}</button>
+            </div>
+            {!d.valid && <p className="subtle">Only a valid agreement can be applied.</p>}
+          </section>
+          <details className="panel">
+            <summary>Check it yourself</summary>
+            <p className="subtle">Save this as receipt.json and run <code>node tools/verify-receipt.mjs receipt.json --pubkey &lt;key from the admin page&gt;</code>. It checks integrity and math only.</p>
+            <textarea className="export" readOnly rows={6} value={JSON.stringify(d.export)} aria-label="Receipt JSON" />
+          </details>
+        </>
+      )}
     </main>
   );
 }
@@ -391,6 +459,7 @@ export default function App() {
   const [route, setRoute] = useState({ name: 'home' });
   const home = () => setRoute({ name: 'home' });
   if (route.name === 'scope') return <ScopeView key={route.id} id={route.id} sample={!!route.sample} onBack={home} />;
-  if (route.name === 'inbox') return <Inbox onBack={home} />;
+  if (route.name === 'inbox') return <Inbox onBack={home} openReceipt={(id) => setRoute({ name: 'receipt', id })} />;
+  if (route.name === 'receipt') return <ReceiptView id={route.id} onBack={home} />;
   return <Home go={setRoute} />;
 }

@@ -356,6 +356,7 @@ resources:
 permissions:
   scopes:
     - "read:jira-work"
+    - "write:jira-work"
     - "read:page:confluence"
     - "read:confluence-content.summary"
     - "storage:app"

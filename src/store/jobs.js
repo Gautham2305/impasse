@@ -17,21 +17,27 @@ export const MAX_ATTEMPTS = 5;
 export const BACKOFF_SECONDS = [30, 60, 120, 300, 600];
 
 /**
+ * The create-once job operation, for callers that enqueue inside their own transaction.
+ * @param {{key:string, type:string, payload:Record<string, unknown>, now:number}} job
+ */
+export function enqueueOp({ key, type, payload, now }) {
+  return {
+    op: 'set',
+    entity: 'job',
+    key,
+    value: { key, type, payload, state: 'QUEUED', jobVersion: 1, fence: 0, attempt: 0, nextAt: now, createdAt: now, leaseUntil: 0 },
+    cond: [{ attr: 'jobVersion', op: 'notExists' }],
+  };
+}
+
+/**
  * @param {any} store
  * @param {{key:string, type:string, payload:Record<string, unknown>, now:number}} job
  * @returns {Promise<{created:boolean}>}
  */
 export async function enqueue(store, { key, type, payload, now }) {
   try {
-    await store.transact([
-      {
-        op: 'set',
-        entity: 'job',
-        key,
-        value: { key, type, payload, state: 'QUEUED', jobVersion: 1, fence: 0, attempt: 0, nextAt: now, createdAt: now, leaseUntil: 0 },
-        cond: [{ attr: 'jobVersion', op: 'notExists' }],
-      },
-    ]);
+    await store.transact([enqueueOp({ key, type, payload, now })]);
     return { created: true };
   } catch (err) {
     if (err instanceof TxnConflictError) return { created: false };

@@ -25,7 +25,8 @@ test('every function handler is exported by src/index.js; every tool is exposed 
   assert.ok(m.modules['rovo:mcp'][0].name.length <= 30);
   const keys = Object.values(m.modules).flat().map((x) => x.key);
   assert.equal(new Set(keys).size, keys.length, 'module keys unique');
-  assert.ok(!m.permissions.scopes.some((s) => s.startsWith('write:')), 'no write scopes yet');
+  // The only write scope: Apply to Jira (as the user) and approval notification comments (as the app), §9.4.
+  assert.deepEqual(m.permissions.scopes.filter((s) => /^(write|delete|manage):/.test(s)), ['write:jira-work']);
 });
 
 test('app.rovo metadata within documented limits; ignoreSelf only on Jira triggers', () => {

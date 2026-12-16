@@ -10,6 +10,7 @@ import { ImpasseError } from '../store/errors.js';
 import { receiptStatus, statusLine, contentHashOf, checkMath, RECEIPT_SCHEMA } from './receipts.js';
 import { verifySignature, KEYRING_KEY } from './keyring.js';
 import { AUTHORITATIVE } from './view.js';
+import { writeBackStatus } from './outbox.js';
 
 const NOT_FOUND = () => new ImpasseError('NOT_FOUND', 'Receipt not found.');
 export const MAX_RECEIPT_JSON = 64 * 1024;
@@ -30,7 +31,8 @@ export async function getReceipt(deps, principal, receiptId) {
   if (anchors.size === 0) throw NOT_FOUND();
   const seen = await deps.oracle.visible(principal, [...anchors]);
   if (![...anchors].every((a) => seen.has(a))) throw NOT_FOUND();
-  const status = await receiptStatus(deps.store, rec, current);
+  const wb = await writeBackStatus(deps.store, rec.id, rec.body.commitments.map((/** @type {any} */ c) => c.id));
+  const status = { ...(await receiptStatus(deps.store, rec, current)), writeBack: wb.writeBack };
   const ring = await deps.store.get('settings', KEYRING_KEY);
   const meta = ring?.keys?.[rec.kid];
   return {
@@ -42,6 +44,7 @@ export async function getReceipt(deps, principal, receiptId) {
     witness: rec.body.verdict.witness,
     commitments: rec.body.commitments.map((/** @type {any} */ c) => ({ id: c.id, kind: c.kind, value: c.value })),
     approvals: rec.body.approvals.map((/** @type {any} */ a) => ({ accountId: a.accountId, revision: a.revision })),
+    writeBackFields: wb.fields,
     // For tools/verify-receipt.mjs. Same visibility gate as the rest of this response.
     export: { body: rec.body, contentHash: rec.contentHash, kid: rec.kid, alg: rec.alg, signature: rec.signature, publicKey: meta?.alg === 'Ed25519' ? meta.publicKey : null },
     ...AUTHORITATIVE,
