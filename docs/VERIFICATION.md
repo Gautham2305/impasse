@@ -18,7 +18,7 @@ The in-memory store used by `npm test` is **not** evidence of Forge guarantees.
 | S9 | Ed25519 via `node:crypto` in the Forge runtime | Works | **PASS**: runtime Node v24.24.0 arm64; tampered message rejected | same | 2026-12-15 |
 | S9 | `kvs.setSecret`/`getSecret`/`deleteSecret` | Round trip | **PASS**; deleted secret reads as `undefined` | same | 2026-12-15 |
 | S9/L14 | 5 concurrent keyring initializations | One active kid | **PASS**: 1 distinct kid; sign + verify OK; tampered hash `BAD_SIGNATURE` | same | 2026-12-15 |
-| S2 | `asUser()` and `context.accountId` in actions from Rovo chat and external MCP | Present | Not run | — | — |
+| S2 | `asUser()` and `context.accountId` in actions from Rovo chat and external MCP | Present | First Rovo chat attempt produced **no action invocation** in 12 h of logs; not yet determined whether the agent chose not to call the tool | `forge logs` | 2026-12-16 |
 | S5 | Custom UI + `@atlaskit` under default CSP, eligibility, bundle size | Pass | Not run | — | — |
 | S7 | Restricted issue and page hidden from a second user | Hidden | Not run (needs second account) | — | — |
 
@@ -31,6 +31,8 @@ the ledger code path, across invocations) is still required before the "lineariz
 |---|---|---|
 | `forge lint` | No issues | 2026-12-15 |
 | Runs on Atlassian eligibility (development deploys 2.0.0, 2.1.0, 2.2.0) | Reported eligible by `forge deploy` | 2026-12-15 |
+| Hourly `scheduledTrigger` sweep runs on both installations (Jira, Confluence) | Sweep log lines present, `swept:0` | 2026-12-16 |
+| Installed products | Jira and Confluence (development, one-atlas-shxs) | 2026-12-16 |
 | Installed scopes | `read:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app` | 2026-12-15 |
 
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
