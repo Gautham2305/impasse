@@ -211,13 +211,33 @@ export async function asAppPeopleOf(key) {
   };
 }
 
-// Confluence test-data helpers (asAppTestSpace, asAppCreateTestPage) need the development-only
-// scopes write:page:confluence and read:space:confluence. They are held in
-// scripts/held/devsite-confluence.js.txt until those scopes are authorized; until then these
-// stubs report the missing authorization and create nothing.
+// Confluence test data: needs the development-only scopes write:page:confluence and
+// read:space:confluence (gen-manifest --confluence-test-data). Never in production.
+// ---- Confluence test data (as the app; development-only scopes write:page:confluence, read:space:confluence) ----
+
+/** The first current global space the app can see: {id, key}. */
 export async function asAppTestSpace() {
-  return null;
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?type=global&status=current&limit=5`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'SPACES');
+  const s = (body.results ?? [])[0];
+  return s ? { id: String(s.id), key: String(s.key) } : null;
 }
-export async function asAppCreateTestPage(/** @type {string} */ _spaceId, /** @type {string} */ _title, /** @type {string[]} */ _paragraphs) {
-  return { error: { status: 0, message: 'CONFLUENCE_TEST_DATA_SCOPES_NOT_AUTHORIZED' } };
+
+const esc = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Create a labelled test page from plain paragraphs. @param {string} spaceId @param {string} title @param {string[]} paragraphs */
+export async function asAppCreateTestPage(spaceId, title, paragraphs) {
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ spaceId, status: 'current', title: `[Impasse test] ${title}`.slice(0, 255), body: { representation: 'storage', value: paragraphs.map((p) => `<p>${esc(p)}</p>`).join('') } }),
+  });
+  let body = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (res.status !== 200 && res.status !== 201) return { error: { status: res.status, message: String(body?.errors?.[0]?.title ?? body?.message ?? '').slice(0, 200) } };
+  return { id: String(body.id), version: Number(body.version?.number ?? 1), ownerId: body.ownerId ?? body.authorId ?? null };
 }
