@@ -1,0 +1,4 @@
+{"harness":true,"check":"live_l12_phase","run":"l121797495486","step":"seed","ms":5147}
+{"harness":true,"check":"live_l12_phase","run":"l121797495486","step":"analyze","n":20,"p50":35,"p95":62,"max":75}
+{"harness":true,"check":"live_l12_phase","run":"l121797495486","step":"scope status","n":10,"p50":965,"p95":1174,"max":1174}
+{"harness":true,"check":"live_l12_performance","ok":true,"ms":182904,"issues":200,"commitments":411,"seedMs":5147,"analyzeMs":{"n":20,"p50":35,"p95":62,"max":75},"scopeStatusMs":{"n":10,"p50":965,"p95":1174,"max":1174},"proposeAndAcceptMs":{"n":20,"p50":1829,"p95":2022,"max":2108},"accepted":20,"targets":{"analyzeP95":3000,"acceptP95":2000},"pass":false}
