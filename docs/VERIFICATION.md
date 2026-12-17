@@ -112,6 +112,18 @@ Not done / unchanged: no Marketplace licensing, production deploy or validation-
 
 Fail-closed changes (code, 205 tests): a commitment leaves force only when its source was read and no longer states it, its page is trashed (page reads now include trashed pages), or a delete event names it. Unreadable sources keep their value, are flagged unavailable, block accept (`SOURCE_UNAVAILABLE`), make receipts UNKNOWN and are never revalidated; a failed visibility check refuses the answer (`SOURCE_AUTH_UNAVAILABLE`). This closes the audit item "an app-unreadable issue is treated as deleted". A permanently deleted issue whose delete event was missed now blocks accept until handled; there is no owner action to clear it yet. Trashed-page evidence was not exercised live (would delete test data).
 
+## Manual checks after the migration (2026-12-17, development, Edge, developer-reported)
+
+Reported by the developer with screenshots or pasted text, not executed by me. This is NOT the visual validation in `MANUAL-UI-CHECK.md`, which remains not done.
+
+| # | Check | Result | Limits |
+|---|---|---|---|
+| 1 | Jira app page (Apps → Impasse) | Loads, no error; lists both L16 apply-to-Jira scopes | Screenshots; no scope opened, no preview run |
+| 2 | Issue panel on PLAT-33514 | Panel loads; shows Holds, the Feb 1 and Apr 30 agreements, the negotiable Mar 8 deadline and the PLAT-33513 dependency | No receipt shown in the panel; title truncated mid-word (cosmetic) |
+| 3 | Jira admin page | Loads; ledger version 26 (2 KiB of 200 KiB); one active Ed25519 key `k_01M9X6VZ…` (same key as before migration); AI extraction off; no stopped jobs | Nothing changed. Version 26 vs 11 after L8 is **unexplained** (likely source syncs); not investigated |
+| 4 | Confluence macro | "Impasse commitment" appears under `/` and inserts, showing "Configure this commitment" | Configuration and published rendering not tested. The edit left an autosaved draft; developer removed the macro and closed; page version history not checked |
+| 5 | Rovo | Impasse agent listed; for "Can we promise 2027-01-15 for PLAT-33514?" it answered HOLDS with the non-forecast disclaimer and "Nothing has been recorded" | Single prompt. Function logs show the `impasse-check-commitment` action ran on channel `rovo`, as-user call status 200, installation `480ac34b…` (the shared one), code OK. The MCP check for the same question returns Holds. Rovo tool-calling reliability is not re-measured |
+
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
 
 | Date | Purpose | Calls | Spend | Source |
