@@ -170,6 +170,20 @@ Platform limit (documentation, not measured): `avi:confluence:trashed:page` and 
 
 Residual limit of release: if a source is hidden from both the app and the owner but still exists, the owner can release it. It is journalled and returns on the next successful read by the app.
 
+## Live results of 2026-12-18 (development 4.11.0 – 4.13.0, deployed with Forge CLI)
+
+| Check | Observed | Evidence |
+|---|---|---|
+| L12 rerun with bounded batch concurrency (run `l121797595963`, 200 issues / 411 commitments, same method as before) | **PASS**: propose+accept p50 1,197 / p95 1,361 ms (target 2,000; earlier 1,898 and 2,022); analyze p95 67 ms; scope view p95 520 ms (earlier 1,174); 20/20 accepted. One run. Same exclusions as the first L12 row | `evidence/live-l12-batch-concurrency-2026-12-18.jsonl` |
+| Bulk fetch with an id that does not exist | 2 requested, 1 returned, no error (as the app). The earlier JQL `id in (...)` form also returned 1, so the suspected failure of the old query **did not occur** as the app; as user B still unmeasured | `evidence/live-s7-fixture-2026-12-18.jsonl` |
+| S7 / L3 fixture (run `s7p1797595531`) | Created as the app: PLAT-33535 → LEGAL-1 → PLAT-33536 and page 6651906 in space EO; full and shared scopes. **The page is not restricted yet** | same |
+| Account A baseline through the MCP tools | Both S7 scopes: `HOLDS`, `basis: caller_visible` (ledger version 56). Observed before the page restriction | observed in the client session, not saved to a file |
+| Ledger version probe | 56 at 12:12Z. Whether the no-op fix holds needs a second reading after the hourly sweeps | `evidence/live-ledger-head-2026-12-18.jsonl` |
+
+**Forge credential loss: cause identified.** CLI 16.2.0 restricts its credentials file by running `whoami.exe /user`. Under Git Bash that resolves to GNU `whoami`, which fails (`extra operand '/user'`, reproduced without touching the credentials), and the CLI's error path deletes the file (`cli-shared/out/auth/personal/credential-store.js`, `secureStorage`). Run `forge` only from PowerShell.
+
+`tools/mcp-second-client.mjs` (second MCP client for L8 and L17) is tested against a local mock only.
+
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
 
 | Date | Purpose | Calls | Spend | Source |

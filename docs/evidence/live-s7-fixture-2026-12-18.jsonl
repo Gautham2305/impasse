@@ -1,0 +1,15 @@
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"app reads the restricted issue","ok":true,"key":"LEGAL-1"}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"bulk fetch omits a missing id","ok":true,"requested":2,"returned":1}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"restricted issue is a test fixture","ok":true}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"earlier JQL form with a missing id (recorded only)","ok":true,"jql":"returned 1"}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"create issue Build (visible)","ok":true,"key":"PLAT-33535","id":"66458"}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"create issue Launch (visible)","ok":true,"key":"PLAT-33536","id":"66459"}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"link PLAT-33535 blocks LEGAL-1","ok":true}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"link LEGAL-1 blocks PLAT-33536","ok":true}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"test space","ok":true,"spaceKey":"EO"}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"create page","ok":true,"pageId":"6651906"}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"discovery [Impasse test] S7 full s7p1797595531","ok":true,"counts":{"issues":3,"commitments":6,"needConfirmation":2,"couldNotRead":0}}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"page readings confirmed by the page owner (app)","ok":true,"confirmed":2}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"discovery [Impasse test] S7 shared s7p1797595531","ok":true,"counts":{"issues":2,"commitments":2,"needConfirmation":0,"couldNotRead":0}}
+{"harness":true,"check":"live_s7_prep_step","run":"s7p1797595531","step":"full plan holds as the app","ok":true,"feasibility":"HOLDS","headline":"Holds","gapDays":null,"promised":null,"earliestProvable":null,"dependsOnUnconfirmed":0,"proofs":[]}
+{"harness":true,"check":"live_s7_prep","stepsRun":14,"ok":true,"run":"s7p1797595531","fullScopeId":"scope:01MA4GPJTTX1K480GEM6F72NJ8","sharedScopeId":"scope:01MA4GPMKR0WG5DKKJHWCVTHVC","pageId":"6651906","keys":{"build":"PLAT-33535","launch":"PLAT-33536"}}

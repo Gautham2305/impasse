@@ -7,6 +7,14 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ---
 
+## 0b. Current state (2026-12-18, third session) — read before 0a
+
+- Forge login restored; development 4.13.0 deployed; 0a's "blocked" items about deployment are done. Results: `docs/VERIFICATION.md` "Live results of 2026-12-18".
+- Fixture ready: scopes `scope:01MA4GPJTTX1K480GEM6F72NJ8` (full) and `scope:01MA4GPMKR0WG5DKKJHWCVTHVC` (shared), page 6651906 (not yet restricted), LEGAL-1, PLAT-33535/33536.
+- Waiting on the developer: restrict page 6651906 (keep the Impasse app able to view it); import account B's cookies into the built-in browser; run `node tools/mcp-second-client.mjs` and approve as B.
+- Then: S7 (stop on any leak), L3, L17, two-client L8. L16 permission loss still needs an agreed way to give B browse-without-edit.
+- Still to read: ledger head after the sweeps (`run-harness.ps1 -Spike head`).
+
 ## 0a. Current state (2026-12-18, later session) — read this first
 
 Commits `271cc76`, `82380d1` + docs: no-op write fix, returning-source fix, owner release for missed deletions, bulk-fetch issue reads, `restored:page` trigger, parallel batch reads. Local: 215 tests pass [V]. **None is deployed or observed on Forge.** Details: VERIFICATION.md "Fixes of 2026-12-18". Section 5 "Fixes outstanding" items 1 and 2 are done in code.
