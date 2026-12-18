@@ -1,17 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { parseDate, labelDate } from './solve.js';
 
-const GUTTER = 188;
+// Lane and task names; narrower on phones so the timeline stays in view.
+const gutterOf = (width) => (width < 520 ? 136 : 188);
 const ROW = 48;
 const AXIS = 40;
 const BAR = 18;
 
 const short = (d) => labelDate(d).replace(/, \d{4}$/, ''); // "Mon, Feb 1"
 
+/** Cuts a task name to the gutter; the full name is in the element's title. */
+const fit = (text, width) => {
+  const max = width < 520 ? 18 : 26;
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+};
+
 /** x for the start of a day index (bars span whole days). */
 function scale(min, max, width) {
-  const day = Math.max(14, (width - GUTTER - 24) / Math.max(1, max - min));
-  return { day, x: (d) => GUTTER + (d - min) * day };
+  const gutter = gutterOf(width);
+  const day = Math.max(14, (width - gutter - 24) / Math.max(1, max - min));
+  return { day, x: (d) => gutter + (d - min) * day };
 }
 
 /**
@@ -24,7 +32,7 @@ export default function Canvas({ canvas, proof, active, onActive }) {
   const [width, setWidth] = useState(880);
   useEffect(() => {
     if (!ref.current) return undefined;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(560, Math.floor(e.contentRect.width))));
+    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)));
     ro.observe(ref.current);
     return () => ro.disconnect();
   }, []);
@@ -89,7 +97,8 @@ export default function Canvas({ canvas, proof, active, onActive }) {
     : 'Timeline of the commitments.';
 
   return (
-    <div className="canvas" ref={ref}>
+    // Scrolls sideways when the plan is long, so it has to be reachable by keyboard.
+    <div className="canvas" ref={ref} tabIndex={0} role="region" aria-label="Timeline">
       <svg width={width} height={height} role="img" aria-label={`Proof Canvas. ${summary}`}>
         <g className="axis">
           {days.map((d) => {
@@ -111,7 +120,7 @@ export default function Canvas({ canvas, proof, active, onActive }) {
           <g key={r.id} className="lane">
             {i > 0 && rows[i - 1].lane !== r.lane && <line className="lane-sep" x1={0} x2={width} y1={AXIS + i * ROW} y2={AXIS + i * ROW} />}
             <text className="lane-name" x={12} y={yOf(i) - 4}>{r.lane || ' '}</text>
-            <text className="task-name" x={12} y={yOf(i) + 12}>{r.label}</text>
+            <text className="task-name" x={12} y={yOf(i) + 12}>{fit(r.label, width)}<title>{r.label}</title></text>
           </g>
         ))}
 

@@ -268,6 +268,9 @@ function ScopeView({ id, sample, onBack }) {
 
 /* ---------- inbox ---------- */
 
+/** Day counts as words (a negative lag is an overlap); dates stay as recorded. */
+const amount = (v) => (typeof v !== 'number' ? String(v) : v < 0 ? `${-v}-day overlap` : `${v} ${v === 1 ? 'day' : 'days'}`);
+
 function Inbox({ onBack, openReceipt }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
@@ -294,7 +297,7 @@ function Inbox({ onBack, openReceipt }) {
           <article key={it.proposalId} className="panel approval">
             <h2>Proposal revision {it.revision}</h2>
             <ul className="changes">
-              {it.changes.map((c, i) => <li key={i}>{c.op === 'edit' ? <><strong>{c.label}</strong>: {String(c.from)} → {String(c.value)}</> : <>New {c.kind.toLowerCase()} commitment: {String(c.value)}</>}</li>)}
+              {it.changes.map((c, i) => <li key={i}>{c.op === 'edit' ? <><strong>{c.label}</strong>: {amount(c.from)} → {amount(c.value)}</> : <>New {c.kind.toLowerCase()} commitment: {String(c.value)}</>}</li>)}
             </ul>
             {it.includesChangesYouCannotView && <p className="subtle">Includes changes you can't view.</p>}
             <p className="subtle">{it.notice}</p>
@@ -409,7 +412,7 @@ function NewScope({ onCreated }) {
       <h2>New scope from your work</h2>
       <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Atlas launch" maxLength={80} required /></label>
       <label>Jira issues (JQL)<input value={jql} onChange={(e) => setJql(e.target.value)} placeholder='project = ATLAS AND labels = launch' required /></label>
-      <label>Confluence page ids <span className="subtle">(optional, comma separated)</span><input value={pages} onChange={(e) => setPages(e.target.value)} inputMode="numeric" /></label>
+      <label><span>Confluence page ids <span className="subtle">(optional, comma separated)</span></span><input value={pages} onChange={(e) => setPages(e.target.value)} inputMode="numeric" /></label>
       <div className="actions">
         <button type="submit" className="btn subtle-btn" disabled={busy || !name || !jql}>{busy && !preview ? 'Looking…' : 'Preview'}</button>
         {preview?.ok && <button type="button" className="btn primary" disabled={busy} onClick={create}>Create scope</button>}

@@ -2,7 +2,8 @@
   "name": "impasse-app",
   "private": true,
   "type": "module",
-  "scripts": { "build": "vite build", "dev": "vite" },
+  "scripts": { "build": "vite build", "dev": "vite",
+    "preview:mock": "node mock/gen-fixtures.mjs && vite -c vite.mock.config.js" },
   "dependencies": {
     "@forge/bridge": "^5.0.0",
     "react": "^18.3.1",

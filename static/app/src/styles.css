@@ -2,10 +2,13 @@
    design tokens (view.theme.enable()); fallbacks only cover a missing theme. */
 
 :root {
-  color-scheme: light dark;
+  /* Native controls follow the product theme, not the operating system's. */
+  color-scheme: light;
   --gap: var(--ds-space-200, 16px);
   --radius: var(--ds-border-radius-200, 8px);
 }
+
+html[data-color-mode='dark'] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 
@@ -219,3 +222,28 @@ details.panel > summary { cursor: pointer; font-weight: 600; }
 .owner-lever { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ds-space-100, 8px); }
 .owner-lever label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .owner-lever input { width: 8em; }
+
+/* form controls in owner actions */
+.owner-lever select, .owner-lever input {
+  font: inherit; font-weight: 400; min-height: 32px; padding: 4px 8px; border-radius: 3px;
+  color: var(--ds-text, #172b4d); background: var(--ds-background-input, #fff);
+  border: 1px solid var(--ds-border-input, #8590a2);
+}
+.owner-lever select:focus-visible, .owner-lever input:focus-visible, .check input:focus-visible,
+.lever input[type="range"]:focus-visible, .canvas:focus-visible, .export:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--ds-border-focused, #388bff); outline-offset: 2px;
+}
+
+/* targets at least 24px high */
+.crumbs .link, .scopes .link { display: inline-block; min-height: 24px; line-height: 24px; }
+.check { min-height: 24px; }
+.check input { width: 16px; height: 16px; margin: 0; }
+.lever input[type="range"] { min-height: 24px; }
+
+@media (max-width: 480px) {
+  .page { padding: var(--ds-space-200, 16px) var(--ds-space-150, 12px) var(--ds-space-600, 48px); }
+  .panel { padding: var(--ds-space-200, 16px) var(--ds-space-150, 12px); }
+  .ledger li { grid-template-columns: 28px 1fr; }
+  .ledger .bound { grid-column: 2; }
+  .options li { flex-direction: column; align-items: flex-start; gap: var(--ds-space-100, 8px); }
+}
