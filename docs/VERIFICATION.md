@@ -184,6 +184,21 @@ Residual limit of release: if a source is hidden from both the app and the owner
 
 `tools/mcp-second-client.mjs` (second MCP client for L8 and L17) is tested against a local mock only.
 
+## Later session of 2026-12-18: sweep, review, UI (development, deployed)
+
+| Check | Observed | Evidence |
+|---|---|---|
+| Hourly sweep writes no ledger version for unchanged sources | **PASS (one sweep):** the 12:45Z sweep re-checked the active receipt (`reval:rcpt` = CURRENT, 22 jobs scheduled); ledger version 56 at 12:39Z, 57 at 12:49Z, and entry 57 is an `ACCEPT` made at 12:47Z. No `SOURCE_SYNC` since the fix was deployed | `evidence/live-sweep-no-op-2026-12-18.jsonl` |
+| Put the S7 page in the private Legal space instead of restricting by hand | Not possible: the app cannot see that space. Stopped before creating anything | `evidence/live-s7-private-space-2026-12-18.jsonl` |
+| Account A: proposal, approval, accept and receipt over the chain through `LEGAL-1`, via MCP | Receipt `rcpt:01MA4K3205JQR4BKAQY93H6NMT`, all five checks pass, ledger 57. This is the receipt B must get NOT_FOUND for | observed in the client session, not saved (contains account ids) |
+| Second MCP client registration against Atlassian OAuth | Dynamic registration accepted; **account B has not approved, so S7, L3, L17 and two-client L8 are not run** | — |
+
+**Defect found in review and fixed:** a scope's unparsed sources (for example `KEY:estimate`), recorded from the creator's view, were named in `missingSources` to every caller who could view the scope, without an issue-level check. They are now named only to callers who can view the anchor; entries recorded before this change are not named. Local tests (`test/status.test.js`); not exercised on Forge.
+
+**UI, checked in a local preview only** (`static/app`, `npm run preview:mock`: real frontend, sample data from the real services, no Atlassian, no design tokens, light theme): at 375 px, fixed dark native form controls on a light page, a timeline whose gutter left almost no room for dates, a cramped proof list, controls under 24 px high, and a timeline not reachable by keyboard; day counts in approvals now read in words. After the fix the sample scope view measured no page overflow, no unnamed controls, no targets under 24 px and no text under 4.5:1. **Not checked inside Jira or Confluence, in dark theme, or with a screen reader.**
+
+**Security review coverage gap:** review was by reading the code. The `forge-security-review` scanners (FSRT, OpenGrep) **did not run**: their Windows script fails under PowerShell 5.1 (`MaximumRetryCount`) and they need a binary download that was not authorized.
+
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
 
 | Date | Purpose | Calls | Spend | Source |

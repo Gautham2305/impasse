@@ -1,0 +1,6 @@
+2026-12-18T11:45:14.437Z {"app":"impasse","event":"sweep","swept":0,"expired":0,"repushed":0,"scheduled":21}
+2026-12-18T12:12:15.515Z {"harness":true,"check":"live_ledger_head","run":"hea1797595929","version":56,"at":"2026-12-18T12:12:15.513Z","latest":["49:SOURCE_SYNC","50:SOURCE_SYNC","51:SOURCE_SYNC","52:SOURCE_SYNC","53:SOURCE_SYNC","54:SOURCE_SYNC","55:CONFIRM","56:CONFIRM"]}
+2026-12-18T12:39:33.950Z {"harness":true,"check":"live_ledger_head","run":"hea1797597568","version":56,"at":"2026-12-18T12:39:33.929Z","latest":["49:SOURCE_SYNC","50:SOURCE_SYNC","51:SOURCE_SYNC","52:SOURCE_SYNC","53:SOURCE_SYNC","54:SOURCE_SYNC","55:CONFIRM","56:CONFIRM"]}
+2026-12-18T12:45:14.390Z {"app":"impasse","event":"job","key":"reval:rcpt","done":true,"outcome":"CURRENT"}
+2026-12-18T12:45:15.132Z {"app":"impasse","event":"sweep","swept":0,"expired":0,"repushed":0,"scheduled":22}
+2026-12-18T12:49:10.309Z {"harness":true,"check":"live_ledger_head","run":"hea1797598144","version":57,"at":"2026-12-18T12:49:10.308Z","latest":["50:SOURCE_SYNC","51:SOURCE_SYNC","52:SOURCE_SYNC","53:SOURCE_SYNC","54:SOURCE_SYNC","55:CONFIRM","56:CONFIRM","57:ACCEPT"]}

@@ -7,6 +7,18 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ---
 
+## 0c. Current state (2026-12-18, fourth session) — read before 0b
+
+- Atlassian sign-in does **not** work in the built-in browser (Google sign-in fails there). Do not ask for it again. Account B is driven over MCP instead.
+- Sweep fix verified live; one disclosure defect fixed; UI phone/accessibility fixes deployed. See `docs/VERIFICATION.md` "Later session of 2026-12-18".
+
+**The one remaining manual session**
+1. Developer, in Edge as B: open the address printed by `node tools/mcp-second-client.mjs` (PowerShell, repo root) and approve. The client waits indefinitely, then serves for two hours.
+2. Optional, developer in Edge as A: restrict Confluence page 6651906 to "only specific people" (keep the Impasse app if it is offered). Without it, the restricted-page half of S7 stays not run.
+3. Then run, without the developer: `node tools/live-b.mjs s7`; `l8-prepare`, then A proposes `DEADLINE e:66459:f 2027-02-15` on the shared scope and both approve together (`l8-approve`); `l3`. Stop on any leak (the script exits 2).
+
+Still open after that: L16 permission loss (needs a PLAT issue B can view but not edit: a permission change, ask first), release flow and restore event in the live UI, visual check inside Jira/Confluence, security scanners.
+
 ## 0b. Current state (2026-12-18, third session) — read before 0a
 
 - Forge login restored; development 4.13.0 deployed; 0a's "blocked" items about deployment are done. Results: `docs/VERIFICATION.md` "Live results of 2026-12-18".
