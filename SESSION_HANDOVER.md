@@ -13,7 +13,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 - Sweep fix verified live; one disclosure defect fixed; UI phone/accessibility fixes deployed. See `docs/VERIFICATION.md` "Later session of 2026-12-18".
 
 **The one remaining manual session**
-1. Developer, in Edge as B: open the address printed by `node tools/mcp-second-client.mjs` (PowerShell, repo root) and approve. The client waits indefinitely, then serves for two hours.
+1. Developer, in Edge as B: open `http://127.0.0.1:8976/start` while `node tools/mcp-second-client.mjs` runs (PowerShell, repo root) and approve. The client waits indefinitely, then serves for two hours. First attempt failed for a missing `offline_access` scope (fixed, consent not yet proven).
 2. Optional, developer in Edge as A: restrict Confluence page 6651906 to "only specific people" (keep the Impasse app if it is offered). Without it, the restricted-page half of S7 stays not run.
 3. Then run, without the developer: `node tools/live-b.mjs s7`; `l8-prepare`, then A proposes `DEADLINE e:66459:f 2027-02-15` on the shared scope and both approve together (`l8-approve`); `l3`. Stop on any leak (the script exits 2).
 

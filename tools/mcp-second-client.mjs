@@ -3,10 +3,14 @@
 //
 //   node tools/mcp-second-client.mjs
 //
-// It registers a public OAuth client, waits for your approval, and then serves
+// It registers a public OAuth client, waits for you to open the short /start
+// address it prints (which forwards to Atlassian, so no long address is ever
+// copied by hand), and after your approval serves
 // requests dropped into .harness/mcp-b/ as <name>.req.json
 // ({"method":"tools/list"|"tools/call", "params":{}, "notBefore":<epoch ms>}),
 // writing <name>.res.json. Tokens stay in memory and are never written or printed.
+// Atlassian rejects consent with "invalid_request" unless read:me, read:account
+// and offline_access are all requested, so a refresh token is held, also in memory.
 // It exits after two hours, or when .harness/mcp-b/stop exists.
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
@@ -17,7 +21,7 @@ const root = new URL('..', import.meta.url);
 const MCP = process.env.IMPASSE_MCP_URL ?? JSON.parse(readFileSync(new URL('.mcp.json', root), 'utf8')).mcpServers.impasse.url;
 const DIR = process.env.IMPASSE_MCP_DIR ?? join(process.cwd(), '.harness', 'mcp-b');
 const PORT = Number(process.env.IMPASSE_MCP_PORT ?? 8976);
-const SCOPES = 'read:me read:account read:jira-work write:jira-work read:page:confluence write:page:confluence read:space:confluence read:confluence-content.summary';
+const SCOPES = 'read:me read:account offline_access read:jira-work write:jira-work read:page:confluence write:page:confluence read:space:confluence read:confluence-content.summary';
 const LIFETIME_MS = 2 * 60 * 60 * 1000;
 
 const b64 = (/** @type {Buffer} */ b) => b.toString('base64url');
@@ -46,7 +50,7 @@ async function authorize() {
   const reg = await fetch(meta.registration_endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ client_name: 'Impasse second test client', redirect_uris: [redirect], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' }),
+    body: JSON.stringify({ client_name: 'Impasse second test client', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }),
   });
   if (!reg.ok) throw new Error(`client registration -> ${reg.status} ${scrub((await reg.text()).slice(0, 300))}`);
   const client = await reg.json();
@@ -60,8 +64,12 @@ async function authorize() {
 
   const code = await new Promise((resolve, reject) => {
     const server = createServer((req, res) => {
-      const q = new URL(req.url ?? '/', redirect).searchParams;
-      if (!req.url?.startsWith('/callback') || q.get('state') !== state) {
+      const { pathname, searchParams: q } = new URL(req.url ?? '/', redirect);
+      if (pathname === '/start') {
+        res.writeHead(302, { location: url.href, 'cache-control': 'no-store' }).end();
+        return;
+      }
+      if (pathname !== '/callback' || q.get('state') !== state) {
         res.writeHead(404).end();
         return;
       }
@@ -72,31 +80,47 @@ async function authorize() {
     });
     server.listen(PORT, '127.0.0.1', () => {
       console.log('\nOpen this address in a browser window signed in as the SECOND account (B), then approve:\n');
-      console.log(`${url.href}\n`);
+      console.log(`http://127.0.0.1:${PORT}/start\n`);
     });
     server.on('error', reject);
   });
 
-  const tok = await fetch(meta.token_endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'authorization_code', code: String(code), redirect_uri: redirect, client_id: client.client_id, code_verifier: verifier, resource }),
-  });
-  if (!tok.ok) throw new Error(`token exchange -> ${tok.status} ${scrub((await tok.text()).slice(0, 300))}`);
-  return String((await tok.json()).access_token);
+  let refresh = '';
+  const grant = async (/** @type {Record<string,string>} */ fields) => {
+    const tok = await fetch(meta.token_endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ ...fields, client_id: client.client_id, resource }),
+    });
+    if (!tok.ok) throw new Error(`token request (${fields.grant_type}) -> ${tok.status} ${scrub((await tok.text()).slice(0, 300))}`);
+    const body = await tok.json();
+    refresh = body.refresh_token ?? refresh;
+    return String(body.access_token);
+  };
+  return {
+    access: await grant({ grant_type: 'authorization_code', code: String(code), redirect_uri: redirect, code_verifier: verifier }),
+    renew: () => grant({ grant_type: 'refresh_token', refresh_token: refresh }),
+  };
 }
 
-/** Minimal streamable-HTTP MCP client. @param {string} token */
-function mcp(token) {
+/** Minimal streamable-HTTP MCP client. @param {{access:string, renew:()=>Promise<string>}} auth */
+function mcp(auth) {
+  let token = auth.access;
   let id = 0;
   let session = null;
   return async (/** @type {string} */ method, /** @type {any} */ params, notify = false) => {
     const msg = { jsonrpc: '2.0', method, ...(params ? { params } : {}), ...(notify ? {} : { id: ++id }) };
-    const r = await fetch(MCP, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', ...(session ? { 'mcp-session-id': session } : {}) },
-      body: JSON.stringify(msg),
-    });
+    const send = () =>
+      fetch(MCP, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', ...(session ? { 'mcp-session-id': session } : {}) },
+        body: JSON.stringify(msg),
+      });
+    let r = await send();
+    if (r.status === 401) {
+      token = await auth.renew();
+      r = await send();
+    }
     session = r.headers.get('mcp-session-id') ?? session;
     const text = await r.text();
     if (notify) return null;
