@@ -617,7 +617,7 @@ export async function s7Prepare(store, run, o) {
     };
     const full = await make({ name: `[Impasse test] S7 full ${run}`, jql: `labels = "${label}" OR key = ${o.restrictedKey} ORDER BY created ASC`, pages: [{ pageId: page.id, subjectKey: o.restrictedKey }] }, 3);
     let confirmed = 0;
-    for (const u of full.preview.updates) {
+    for (const u of full.preview?.updates ?? []) {
       if (u.commitment.source?.type !== 'text') continue;
       await confirmReading(deps, app, { cid: u.cid, decision: 'confirm' });
       confirmed++;
