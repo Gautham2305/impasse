@@ -22,7 +22,7 @@ The in-memory store used by `npm test` is **not** evidence of Forge guarantees.
 | S2 (Rovo) | Agent calls the tool rather than answering from its prompt | Always | **FAIL on first attempt**: "List my Impasse scopes" produced no action call (no log line in 12 h); the explicit prompt did call it. Prompt hardened; to be re-measured | `forge logs` | 2026-12-16 |
 | S2 (MCP) | `asUser()` and account identity in actions called from an external MCP client (Cursor, OAuth) | Present | **PASS**: all 11 tools discovered by the client; `impasse-list-scopes` returned `OK`; `context.principal.accountId` present; as-user Jira request HTTP 200 | `evidence/s2-mcp-2026-12-16.jsonl` | 2026-12-16 |
 | S5 | Custom UI + `@atlaskit` under default CSP, eligibility, bundle size | Pass | Not run | — | — |
-| S7 | Restricted issue and page hidden from a second user | Hidden | Not run (needs second account) | — | — |
+| S7 | Restricted issue and page hidden from a second user | Hidden | Not run. Second account and `LEGAL-1` now exist (see "Second-account setup"); no Impasse check as that user yet | — | — |
 
 Note on S1 scope: these checks exercise CE transaction semantics directly. L1 below exercises the ledger code path.
 
@@ -57,7 +57,7 @@ Note on S1 scope: these checks exercise CE transaction semantics directly. L1 be
 | Search diagnosis | Why the app's newest-issue JQL search returned nothing while direct reads worked | Cause identified | **Cause found** (runs `src1797432918`, `src1797433971`, as the app): direct read 200; `key =`, `project =`, `id in`, `created >= -30d/-365d/-3650d` and `created >= "2000-01-01"` all return issues; only `created >= -36500d` returns 0 issues with HTTP 200 and no error message (with and without ORDER BY). Fixed: the newest-issue query uses `created >= "2000-01-01"`. Access was never the problem | `evidence/live-l13-l16-2026-12-16.jsonl` | 2026-12-16 |
 | L16b | Notification comments on Jira, as the app, on test issue PLAT-33510 named by the developer: post once, re-run, forced duplicate, cleanup | 1 comment after 2 runs; duplicate removed; 0 left | **PASS** (run `n1797431729`): first run POSTED; second ALREADY_POSTED (marker found through the comment property); 1 comment after two runs; a forced second marked comment was removed by the third run (duplicatesRemoved 1, older kept); cleanup deleted the last one, 0 left. An earlier run without a key stopped at `NO_ISSUE` (the app's newest-issue JQL search returned nothing) and posted nothing | `evidence/live-notify-2026-12-16.jsonl` | 2026-12-16 |
 
-Visual validation of the UI surfaces (Proof Canvas page, issue panel, admin page, Confluence macro): **NOT DONE**. Deployed and lint-clean only; not yet viewed in a browser.
+Visual validation of the UI surfaces (Proof Canvas page, issue panel, admin page, Confluence macro): **NOT DONE**. The developer has since opened the surfaces for functional checks (see "Manual checks after the migration"); appearance, dark mode, accessibility and view states remain unvalidated.
 
 Scope of the L1 claim: linearizable accepts through one installation's ledger head under the load above
 (20 concurrent writers). Throughput limits beyond that are not measured.
@@ -100,7 +100,7 @@ Scope of the L1 claim: linearizable accepts through one installation's ledger he
 
 The owner-action panel (confirm or dismiss readings, declare levers, mark a promise) is built and deployed to development, **not visually validated**.
 
-Open for the audit: an issue the app itself cannot read is treated as deleted at the source, which would drop its constraint. Not tested with issue-level security.
+Open for the audit: an issue the app itself cannot read is treated as deleted at the source, which would drop its constraint. Not tested with issue-level security. (Since closed in code by the fail-closed change below.)
 
 ## Migration: two installations, two ledgers → one (2026-12-16, development only)
 
@@ -123,6 +123,33 @@ Reported by the developer with screenshots or pasted text, not executed by me. T
 | 3 | Jira admin page | Loads; ledger version 26 (2 KiB of 200 KiB); one active Ed25519 key `k_01M9X6VZ…` (same key as before migration); AI extraction off; no stopped jobs | Nothing changed. Version 26 vs 11 after L8: **explained** (2026-12-17): hourly sweeps write a no-op version per active receipt; 11 + 15 sweeps = 26. Integrity unaffected, cost and journal noise real; fix recommended, not applied. See `evidence/ledger-version-investigation-2026-12-17.md` |
 | 4 | Confluence macro | "Impasse commitment" appears under `/` and inserts, showing "Configure this commitment" | Configuration and published rendering not tested. The edit left an autosaved draft; developer removed the macro and closed; page version history not checked |
 | 5 | Rovo | Impasse agent listed; for "Can we promise 2027-01-15 for PLAT-33514?" it answered HOLDS with the non-forecast disclaimer and "Nothing has been recorded" | Single prompt. Function logs show the `impasse-check-commitment` action ran on channel `rovo`, as-user call status 200, installation `480ac34b…` (the shared one), code OK. The MCP check for the same question returns Holds. Rovo tool-calling reliability is not re-measured |
+
+## Second-account setup (2026-12-18, development, developer-reported)
+
+Preparation for S7, L3, L17 and L16 permission loss. Reported by the developer; not observed or read back by me. **None of those tests has been run.**
+
+| Step | Reported result | Limits |
+|---|---|---|
+| Plan check in Atlassian Administration | Jira and Confluence on Enterprise Demo, one user each before the invite | — |
+| Invite user B | Jira and Confluence User roles only, no admin privileges, no manually selected extra groups; no billing warning | Default groups not inspected; billing page not re-checked after the invite |
+| User B sign-in | Separate Edge session; Jira loads | Confluence, Rovo and MCP as user B not tried |
+| Restricted Jira issue | `LEGAL-1` created (instructed: team-managed project `LEGAL`, access Private, user B not added) | Project settings not read back |
+| Native Jira access as user B | Access to `LEGAL-1` denied | Native Jira UI only. This is the fixture precondition, **not S7**: it says nothing about what Impasse returns to user B |
+
+Not yet created: restricted Confluence page; a scope holding restricted and visible items; a visible-but-not-editable issue.
+
+## Remaining security tests and outstanding fixes (2026-12-18)
+
+| Item | State |
+|---|---|
+| S7 (stop rule), L3, L17, L16 permission loss | Not run |
+| L8 race from two separate clients | Not run |
+| Hourly no-op ledger writes | Cause identified; fix recommended, not applied |
+| Missed delete event has no owner action (blocks accept) | Open |
+| L12 accept p95 | Missed by 22 ms on rerun; deferred |
+| Issue panel title truncation | Cosmetic; deferred |
+
+Exact next steps are in `SESSION_HANDOVER.md` §6.
 
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
 

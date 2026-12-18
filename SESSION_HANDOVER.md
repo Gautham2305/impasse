@@ -1,18 +1,19 @@
-# Impasse — Session handover (2026-12-16)
+# Impasse — Session handover (2026-12-18)
 
-For a fresh Claude Code session. **Do not restart ideation, planning or implementation.** Continue from "Next actions" below.
+For a fresh Claude Code session. **Do not restart ideation, planning or implementation.** Continue from "Next actions" (§6).
 Source documents: [docs/BLUEPRINT.md](docs/BLUEPRINT.md) (plan v2 + §18 amendments A1–A7, binding), [docs/VERIFICATION.md](docs/VERIFICATION.md) (the **only** source of truth for measured results), [docs/MANUAL-UI-CHECK.md](docs/MANUAL-UI-CHECK.md) (UI URLs and expectations).
 
 Legend: **[V]** verified (measured live or by running the command), **[R]** reported by the developer, not independently checked by the agent, **[A]** assumption / not verified.
 
 ---
 
-## Update 2026-12-16 (supersedes older statements below)
+## 0. Where things stand
 
-- **Migrated (2026-12-16):** Jira and Confluence now share one dev installation (`app.compatibility`); see "Migration" in `docs/VERIFICATION.md`. L8 passes (race was one client). Fail-closed source handling implemented and live-tested for a disconnected Confluence. **Still open:** L12 accept p95 missed by 22 ms on rerun; Rovo chat and Jira/Confluence page checks after migration (need a signed-in browser or the developer); a second MCP client for the L8 race; the second account for S7/L3/L17; no owner action yet for a source whose delete event was missed. Tests: 205. Developer-reported Edge checks of the Jira page, issue panel, admin page, Confluence macro and Rovo passed (see "Manual checks after the migration"); ledger version 26 = 11 + 15 hourly no-op sweep writes (see `docs/evidence/ledger-version-investigation-2026-12-17.md`; fix recommended, not applied).
-- Done: L16 read-back, TypeScript checking, owner-action UI, live L2, L5, L7, L11, L12 (see `docs/VERIFICATION.md`), reworded-rule fix, batched reads, poll-on-open.
-- Tests: 200 pass. Not done: visual validation; L8 (needs the developer's MCP client, or authorizing the "impasse" MCP server); S7, L3, L17 and L16 permission loss (need a second account); Rovo tool-calling re-measure; S3/S6 (LLM spend needs approval); independent audit; production deploy (needs authorization).
-- Poll-on-open is verified locally only: open a scope in the UI after changing a source and confirm the reading updates.
+- **In progress: second-account setup for S7 / L3 / L17 and L16 permission loss.** Done: a second user ("user B") invited and signed in; restricted Jira issue `LEGAL-1` created; native Jira denies user B access to it [R]. **No Impasse security test has been run as user B.** Native Jira denial is the precondition, not S7.
+- Jira and Confluence share one dev installation since 2026-12-16; L8 passes with one caveat (race was one client) [V].
+- Fail-closed source handling implemented; 205 tests pass [V, last run before the docs-only commits].
+- Ledger version growth explained: hourly no-op writes; fix recommended, **not applied**.
+- Schedule: the release-candidate date (Dec 18) is now. No RC tag, no production deploy. The open items below are not finished.
 
 ## 1. Product and approved architecture (summary; details in BLUEPRINT)
 
@@ -35,74 +36,76 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 - Do not modify the validation workspaces (`D:\Codegeist\validation`, `D:\Codegeist\codegeist-validation`; baseline `docs/evidence/validation-baseline.sha256`).
 - Private repository only; **no git remote is configured** [V] — do not push anywhere without the developer providing a private remote. No secrets in the repo (pre-commit secret scan `scripts/check-secrets.mjs`).
 - No spending increases, account-setting changes or destructive operations without authorization. Scope changes = major version = ask first (granted so far: `write:jira-work`; dev-only `write:page:confluence`, `read:space:confluence`).
-- Privacy: never send the developer's email or account ID to external services; scrub `712020:…`/`557058:…` account IDs and emails from evidence; never log account IDs.
+- Current standing instructions: stay within the existing demo environment with no additional subscription charges; preserve evidence and fixtures; do not rotate signing keys, enable paid inference, deploy to production or push; cosmetic changes and the L12 miss wait for the consolidated audit and final polish.
+- Manual steps with the developer: **one instruction at a time**; the developer supplies results; never mark unverified checks as passed; do not troubleshoot the embedded browser (Atlassian sign-in fails there; the developer uses Edge).
+- Privacy: never send the developer's email or account ID to external services; scrub `712020:…`/`557058:…` account IDs and emails from evidence; never log account IDs. Do not ask for or record user B's email or account ID.
 - **Forge CLI only via the Terminal panel (`run_in_terminal`), never the sandboxed Bash/PowerShell** (a sandboxed run deletes the login). Never type/read the API token. Always open a fresh tab with `cwd D:\Codegeist\impasse` and a unique title (reusing a tab id can silently open in `D:\Codegeist`). `run_in_terminal` takes literal lines only (no pipes/variables); put scripting in `.ps1`. `forge logs > file` is UTF-16 → `iconv -f UTF-16 -t UTF-8`. Max 6 tabs.
-- Ask the developer only when their intervention is genuinely needed; batch work; conserve model usage. Use Forge MCP / ADS MCP / Forge skills where relevant.
+- Ask the developer only when their intervention is genuinely needed; conserve model usage.
 
 ## 3. Environment
 
 - Repo `D:\Codegeist\impasse` (git, branch main). App id `8047da57-dca4-4aa5-bd00-9be49f96b04b`; development environment id `dd3c133b-bccd-4c59-852b-6409882f74f3`.
-- Dev site `one-atlas-shxs.atlassian.net`; installations Jira `480ac34b-3f0a-48fe-a55a-9648f394eed1`, Confluence `12cefda8-df76-4c8f-96c6-c3ad5bef16ed`, both upgraded to **development 4.0.0** [V]. Runtime nodejs24.x arm64. Forge CLI 16.1.0 (16.2.0 available, not updated).
-- Every recent deploy: `forge lint` clean, reported eligible for Runs on Atlassian [V].
-- Scopes (dev 4.0.0): `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app`, + dev-only `write:page:confluence`, `read:space:confluence`. Production manifest must not include the dev-only ones (test enforces).
-- Manifest is generated: `node tools/gen-manifest.mjs` (dev, harness) · `--confluence-test-data` (current dev build) · `--production` (no harness, no test-data scopes). Header line records the flags; `test/manifest.test.js` checks it.
-- Harness (dev only, env `IMPASSE_DEV_HARNESS=1`, header key in gitignored `.harness/key`, URL in `.harness/url`): `scripts/run-harness.ps1 -Spike <name> [-Issue KEY] [-Wait s]`; spikes `s1 s9 l1 l1x-* rec neg ntf srch l13 l16p`; `scripts/run-l16-prep.ps1` (reads the developer's account id from `forge whoami` and sends it in a POST body; never printed). Results: `forge logs -e development -n N --since Xm > .harness\file.txt`.
-- Test data project **PLAT** (developer-designated throwaway). PLAT auto-assigns new issues to a default assignee; the test-data helper unassigns them. Confluence test pages go in space **EO** (first global space).
-- Commands: `npm test` / `npm run verify` (146 tests pass [V], 37 files); `node tools/verify-receipt.mjs receipt.json [--pubkey …]`.
+- Dev site `one-atlas-shxs.atlassian.net`, cloudId `67ed25bb-d7d3-4e5a-9449-7685c708ee22`. **One shared installation** `480ac34b-3f0a-48fe-a55a-9648f394eed1` (Jira required, Confluence optional), development **4.10.0** [V]. Forge CLI 16.2.0; runtime nodejs24.x arm64.
+- Plan: Jira and Confluence **Enterprise Demo** [R]. Two users: the developer (user A) and user B (Jira and Confluence user roles only, no admin, no manually added groups; no billing warning shown) [R].
+- Scopes (dev): `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app`, + dev-only `write:page:confluence`, `read:space:confluence`. Production manifest must not include the dev-only ones (test enforces).
+- Manifest is generated: `node tools/gen-manifest.mjs` (dev, harness) · `--confluence-test-data` (current dev build) · `--production` (no harness, no test-data scopes).
+- Harness (dev only, env `IMPASSE_DEV_HARNESS=1`, key in gitignored `.harness/key`, URL in `.harness/url`): `scripts/run-harness.ps1 -Spike <name> [-Issue KEY] [-Wait s]`. Results: `forge logs -e development -n N --since Xm > .harness\file.txt`.
+- Commands: `npm test` / `npm run verify` (typecheck, tests, secret scan); `node tools/verify-receipt.mjs receipt.json [--pubkey …]`.
 
 ## 4. Status
 
-Latest commits: `cf12a8d` Live L13 pass · `c29d2b2` owner actions, L13 harness, L16 prep, search diagnosis · `19aa6bc` L16b · `bd72529` · `277c022` write-back and notification outbox. Earlier history: `git log`.
+Latest commits before this handover: `f7345a7` ledger version investigation · `d11474d` manual checks · `ef3d536` migration results · `123a9c8` agent-tool key lookup · `64d727e` shared installation, fail closed.
 
-Implemented (all Must items of the blueprint built; Should items: write-back + notifications built; LLM extraction and TWG **not built**).
+### Since the 2026-12-16 handover (details in VERIFICATION.md)
+| Item | Result |
+|---|---|
+| Migration to one installation | PASS [V]; ledger, key, scopes, L16 receipt identical before/after |
+| Fail closed with Confluence disconnected | PASS [V] (8 commitments, 2 page-based) |
+| L8 external MCP | PASS [V] with caveat: race was two concurrent calls from one client |
+| Reruns S1, L1, recovery, negotiation, L2, L5, L7, L11, L13 | PASS [V]; L16 re-read refused because the L8 agreement superseded its receipt |
+| L12 rerun | **MISS by 22 ms** (accept p95 2,022 vs 2,000 ms) [V] |
+| Edge checks: Jira page, issue panel, admin page, macro insert, Rovo | Passed [R], with limits; not visual validation |
+| Ledger version 11 → 26 | Explained: hourly no-op `SOURCE_SYNC` per active receipt [V local reproduction + logs] |
+| User B invited, signed in; `LEGAL-1` created; native Jira denies B | [R] 2026-12-18 |
 
-### Verified results — see VERIFICATION.md rows for detail
-| Item | Result | Evidence |
+### Fixtures on the dev site (labelled or named `impasse-test`; do not delete without asking)
+- PLAT-33511–33522, Confluence pages 5275649 and 5341185 (space EO), test ledger namespaces (e.g. `l13l131797434914`), live agreements from L8/L16.
+- `LEGAL-1`: restricted project `LEGAL` (instructed as team-managed, access Private, user B not added; settings not read back [A]). Intended summary `impasse-test restricted commitment: LEGAL review gate` [A].
+
+## 5. Outstanding
+
+### Security tests remaining (none run as user B)
+| ID | What must hold | Needs |
 |---|---|---|
-| S1 CE transaction semantics, S9 Ed25519 + secrets, L14 key init/rotation | PASS [V] | `docs/evidence/s1-s9-2026-12-15.jsonl` |
-| S2 Rovo identity + asUser | PASS [V]; agent did not call the tool on a first vague prompt (prompt hardened; re-measure pending) | `s2-rovo-2026-12-16.jsonl` |
-| S2 external MCP (Cursor, OAuth), 11 tools | PASS [V] | `s2-mcp-2026-12-16.jsonl` |
-| L1 linearizable accepts (across invocations and in one invocation, after TRANSACTION_CONFLICT fix) | PASS [V] | `l1-2026-12-16.jsonl` |
-| L4, L6, L10, L15, A3 settle/sweep (one order observed), ledger journey on sample | PASS [V] | `live-recovery-negotiation-2026-12-16.jsonl` |
-| L16b notification comments (post, dedup, cleanup) on PLAT-33510 | PASS [V] | `live-notify-2026-12-16.jsonl` |
-| Search diagnosis: only `created >= -36500d` returns 0 (HTTP 200, no error); fixed to `created >= "2000-01-01"` | Cause found [V] | `live-l13-l16-2026-12-16.jsonl` |
-| **L13 live** (run `l131797434914`, 31/31 steps; PLAT-33515–33518, page 5275649): discovery → confirmation → Impossible by 5 (Sat Feb 6) → levers → simulate → approve/accept → receipt valid → Jira estimate 12→14 → STALE → BROKEN → second resolution accepted + chained; both receipts verified offline (VALID/PROVEN), tampered copy rejected | PASS [V]. Limits: all as the app's account, single approver, sources/oracle read as the app | `live-l13-l16-2026-12-16.jsonl`; raw receipts `docs/evidence/raw/` (gitignored) |
-| L16 preparation (run `l161797434281`): PLAT-33513 blocks PLAT-33514; due declared negotiable, issue assigned to developer, app proposed 2027-03-08 | PASS [V] | same file |
-| **L16 manual Apply to Jira**: PLAT-33514 due date changed Mar 5 → Mar 8 2027 under the developer's account, confirmed by Jira's native history | **[R]** reported by the developer 2026-12-16; not yet checked by the agent; not yet in VERIFICATION.md | — |
+| S7 (**stop rule**) | Through the app's `asUser` calls, user B's JQL `id in` omits `LEGAL-1` and the v2 page read refuses a restricted page | restricted Confluence page; a scope holding restricted and visible items; user B using Impasse |
+| L3 | B's views exclude hidden items and show the banner; B's conflicting accept returns `CONFLICTED_RESTRICTED` with no data; 6th attempt `RATE_LIMITED`; B's receipt lookup `NOT_FOUND` | S7 fixtures |
+| L17 | MCP responses as B carry `basis` fields and leak nothing hidden | an MCP client authorized as B |
+| L16 permission loss | Apply to Jira writes nothing when the user can see but not edit the issue | a PLAT issue B can browse but not edit |
+| L8 two clients | Exactly one of two conflicting accepts wins across two separate clients | second client (B's can serve) |
 
-### Not verified / pending
-- **L16 remainder**: persisted-value read-back as the app, receipt `writeBack` = APPLIED and freshness still CURRENT after the write (`sourceAligned` rule), idempotent second click (APPLIED with no write), and the pre-check CONFLICT / permission-loss cases live. Local tests only (`test/writeback.test.js`).
-- **L2** overlapping scopes; **L3 / S7** permission isolation (needs a second account); **L5** source-change race; **L7** interrupted write; **L8** external MCP end-to-end incl. two-client race (only S2 list call measured); **L9** fresh install on a clean second site via production distribution link; **L11** Confluence trigger fires or fallback confirmed; **L12** performance (no targets measured); **L17** MCP `basis` fields + leak scan as restricted user.
-- **S3** Teamwork Graph, **S4** macro ADF/Confluence trigger, **S5** Custom UI CSP/bundle size check, **S6** one LLM call (not run; $0 spent), **S8** info only — not recorded as run.
-- A3 sweep-wins order not observed live.
-- Rovo agent tool-calling reliability re-measure.
-- `tsc --noEmit --checkJs` is **not** part of `npm run verify` yet (blueprint §14.1 requires it).
-- AC1 target ≥200 tests: currently 146.
+Also open: Rovo tool-calling re-measure; S3 (Teamwork Graph), S4 remainder, S5, S8; S6 one LLM call (spend needs approval); independent audit (BLUEPRINT §14.5); L9 fresh install on a clean site; production deploy (needs authorization).
 
-### Known defects, gaps and risks
-- Fixed this session (with regression tests): text reading re-read without scope marked SOURCE_DELETED; app-side newest-issue JQL; test-data ownership under PLAT auto-assignment.
-- No UI yet for the new owner actions (`confirm-reading`, `declare-lever`, `mark-promise` resolvers exist; UI wiring not done/not verified) [V by code inspection].
-- Test data left on the dev site (labelled `impasse-test`): PLAT-33511/33512 (still assigned to PLAT's default assignee, partial run), 33513/33514 (L16), 33515–33518 + page 5275649 (L13), one partial scope from the aborted L16 prep; L13 store namespace `l13l131797434914`. Cleanup not done; ask before deleting.
-- Receipt verification offline used the embedded key (unpinned); pinning via admin page key not exercised.
-- Dev-only Confluence scopes exist in development 4.0.0 only; production deploy must use `--production` and will be a separate major version.
-- Risk: single global ledger head serializes writes (documented capacity limits, BLUEPRINT §5).
-- Risk: schedule — Dec 17 implementation end, Dec 18 RC.
+### Fixes outstanding (none applied)
+1. **No-op sweep writes.** `applyUpdates` (`src/services/sync.js`) commits a ledger version for a finishing claimed job with zero changes. Recommended: finish with a job-only fenced transaction; keep the atomic commit when something changed; regression test; live check over two sweeps. See `docs/evidence/ledger-version-investigation-2026-12-17.md`. Needs the developer's go-ahead.
+2. No owner action to clear a source whose delete event was missed (it blocks accept).
+3. L12 accept p95 22 ms over target (deferred to final polish).
+4. Issue panel title truncated mid-word (cosmetic, deferred).
 
-## 5. Deferred UI/UX and polish (not started; do not start until told)
-- Visual validation of all four surfaces by the developer per `docs/MANUAL-UI-CHECK.md` — **NOT DONE**.
-- BLUEPRINT §12.3 gates: tokens only, dark mode, all view states (loading/empty/partial/restricted/stale/conflict/error/LLM-off), `ads_analyze_a11y`, `ui-design-review` skill, keyboard-only walkthrough, 200 % zoom.
-- Proof Canvas craft per §12.2 (connectors ↔ proof ledger, lever handles, reduced motion, scenario compare); copy rules (no emoji/exclamation, weekday dates).
-- UI for owner actions (confirm/dismiss readings, declare levers, mark promise) and Apply-to-Jira states.
-- No specific UI correction list from the developer exists in the repository beyond the above [A: ask the developer if they have one].
+Not exercised: macro configuration and published rendering; page 5767169 version history after the macro check; trashed-page evidence (would delete test data).
 
-## 6. Next actions (priority order)
-1. Record L16 manual result in VERIFICATION.md as developer-reported; then verify live (as the app, read-only): PLAT-33514 `duedate` = 2027-03-08; the receipt's `writeBack` APPLIED and freshness CURRENT; ask the developer to click Apply once more to confirm idempotency (expect APPLIED, no new write in Jira history). Add evidence lines.
-2. L16 negative cases live (pre-check CONFLICT after an external edit; permission loss) if a second account or edit-restriction is available; otherwise document as local-only.
-3. Add `tsc --noEmit --checkJs` to `npm run verify` and fix type errors; raise test count toward AC1.
-4. L8 external MCP end to end (check, propose, accept, verify, two-client race) — needs the developer's MCP client session.
-5. Second account prerequisites → S7 / L3 / L17 (stop rule if S7 fails).
-6. L2, L5, L7, L11, L12 via the harness.
-7. Re-measure Rovo agent tool calling; decide S3/S6 (LLM spend needs explicit approval within $5).
-8. Independent audit (BLUEPRINT §14.5): forge-security-review, forge-app-review, /code-review, incident-thinker, security-reviewer.
-9. Production: `node tools/gen-manifest.mjs --production`, deploy production, unset harness vars, distribution link, L9 on a clean site, RC tag (Dec 18).
-10. After the developer's go-ahead: UI polish/visual validation (§5 above); then video and submission (Dec 19–21).
+### Deferred UI/UX and polish (do not start until told)
+- Visual validation of all four surfaces per `docs/MANUAL-UI-CHECK.md` — **NOT DONE**.
+- BLUEPRINT §12.3 gates (tokens, dark mode, all view states, `ads_analyze_a11y`, `ui-design-review`, keyboard walkthrough, 200 % zoom) and §12.2 Proof Canvas craft and copy rules.
+
+## 6. Next actions (exact order)
+
+1. **Developer (one instruction):** as user A, create a Confluence page in space EO titled `impasse-test restricted policy`, with one dated rule sentence (e.g. "Legal review must be at least 10 days after Engineering."), and restrict it to view and edit by user A only. Report the page id from the URL.
+2. **Developer:** as user B (separate Edge session), open that page URL and confirm Confluence refuses it. Record as developer-reported.
+3. **Agent:** work out, by reading the code only, how a scope can hold `LEGAL-1`, the restricted page and visible PLAT items (Impasse UI, MCP or an existing harness spike). A link `LEGAL-1` → a PLAT issue is the likely discovery path [A]. If a new harness spike or deploy is needed, propose it and wait for approval.
+4. Build that scope as user A and record A's baseline view (status, commitments, proof).
+5. **S7:** user B opens Jira → Apps → Impasse and the issue panel on the visible PLAT issue. Agent reads the function logs. **Any hidden value shown to B → stop and report.**
+6. **L3:** banner, conflicting accept, rate limit, receipt lookup. Check B has Rovo access before the Rovo variant.
+7. **L17** (and the two-client L8 race): MCP client authorized as B.
+8. **L16 permission loss:** restrict edit on one visible PLAT issue for B (changes a permission or role setting: agree the method with the developer first).
+9. Record results in VERIFICATION.md as they happen; commit locally.
+10. Then: decide the no-op sweep fix; independent audit; consolidated polish pass; production and submission only with authorization.
