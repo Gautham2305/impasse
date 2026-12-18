@@ -9,6 +9,7 @@ const Resolver = /** @type {any} */ (ResolverModule).default ?? ResolverModule;
 import { TOOLS, runTool } from '../services/tools.js';
 import { makeDeps, accountIdOf, log } from './deps.js';
 import { ImpasseError } from '../store/errors.js';
+import { needsConsent } from '../authz/oracle.js';
 import { discoverPreview, createScope } from '../services/discover.js';
 import { scopeStatus } from '../services/status.js';
 import { pollOnOpen } from '../services/worker.js';
@@ -36,6 +37,7 @@ const ui = (/** @type {string} */ name, /** @type {(deps:any, who:string, input:
     try {
       return { ok: true, code: 'OK', data: await fn(makeDeps({ accountId: who, channel: 'ui' }), who, req.payload ?? {}, req.context ?? {}) };
     } catch (err) {
+      if (needsConsent(err)) throw err; // the platform shows "Allow access"
       if (err instanceof ImpasseError) return { ok: false, code: err.code, summary: err.message };
       log({ event: 'resolver_error', fn: name, name: /** @type {any} */ (err)?.name });
       return { ok: false, code: 'INTERNAL', summary: 'Something went wrong. Check the current state before trying again.' };

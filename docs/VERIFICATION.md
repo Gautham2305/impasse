@@ -199,6 +199,12 @@ Residual limit of release: if a source is hidden from both the app and the owner
 
 **Security review coverage gap:** review was by reading the code. The `forge-security-review` scanners (FSRT, OpenGrep) **did not run**: their Windows script fails under PowerShell 5.1 (`MaximumRetryCount`) and they need a binary download that was not authorized.
 
+## Account B over MCP, first run (2026-12-18)
+
+Account B approved the second client after `offline_access` was added, so that fix is confirmed. B had never allowed the Impasse app to act for them: `asUser()` failed with `NEEDS_AUTHENTICATION_ERR` (function logs). **Every S7 and L17 result of this run is void**, including the two refusals that looked like passes: B could see nothing at all. No restricted data appeared in any response (`evidence/live-b-no-consent-2026-12-18.jsonl`).
+
+**Defect found and fixed:** the visibility check treated missing consent as "not visible" and the handlers swallowed the error, so Forge could never show its **Allow access** prompt: a user who had not already consented would see an empty app. The error now reaches the platform from the UI, and agent callers get `CONSENT_REQUIRED`. Local tests (`test/consent.test.js`); **the prompt itself is not yet observed on Forge**.
+
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
 
 | Date | Purpose | Calls | Spend | Source |

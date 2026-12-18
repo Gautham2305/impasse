@@ -8,6 +8,7 @@
  * Every response: {ok, code, summary, data, basis, authoritative}.
  */
 import { ImpasseError } from '../store/errors.js';
+import { needsConsent } from '../authz/oracle.js';
 import { listScopes, scopeStatus, checkCommitment, simulate } from './status.js';
 import { propose, accept, approve, approvalView } from './negotiation.js';
 import { getReceipt, verifyReceiptJson } from './receiptview.js';
@@ -226,6 +227,11 @@ export async function runTool(/** @type {any} */ deps, /** @type {string|undefin
     return { ok: !failed, code: failed ? out.data.code : 'OK', summary: out.summary, data: out.data, ...(out.basis ?? {}) };
   } catch (err) {
     if (err instanceof ImpasseError) return { ok: false, code: err.code, summary: err.message };
+    if (needsConsent(err)) {
+      // In the UI the platform turns this error into its "Allow access" prompt.
+      if (deps.channel === 'ui') throw err;
+      return { ok: false, code: 'CONSENT_REQUIRED', summary: 'Impasse needs your permission first: open Impasse in Jira, choose Allow access, then try again.' };
+    }
     deps.log?.({ event: 'tool_error', tool: key, name: /** @type {any} */ (err)?.name, code: /** @type {any} */ (err)?.code });
     return { ok: false, code: 'INTERNAL', summary: 'Something went wrong. Check the current state before trying again.' };
   }

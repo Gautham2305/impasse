@@ -94,6 +94,13 @@ async function main() {
   if (stage === 's7') {
     const list = await tool(names, 'impasse-list-scopes', {}, 'list scopes');
     const ids = (list.data?.scopes ?? []).map((/** @type {any} */ s) => s.id);
+    // Refusals prove nothing if B can see nothing at all (not yet allowed the app,
+    // or no access to the project): stop instead of recording passes.
+    if (!ids.includes(FIXTURE.shared)) {
+      check('S7 precondition: B can see the shared scope', false, list);
+      console.log('STOP: the remaining checks would prove nothing.');
+      return;
+    }
     check('S7 full scope is not listed', !ids.includes(FIXTURE.full), ids);
     check('S7 shared scope is listed', ids.includes(FIXTURE.shared), ids);
     const full = await tool(names, 'impasse-scope-status', { scopeId: FIXTURE.full }, 'status of full scope');

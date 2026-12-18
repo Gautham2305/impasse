@@ -7,8 +7,9 @@
  * Confluence v2 page reads), so Jira project permissions, issue security and
  * Confluence restrictions are enforced by the products themselves.
  *
- * Any error is "not visible" (fail closed). Results are memoized per request
- * only; never persisted.
+ * Any error is "not visible" (fail closed), except missing user consent, which is
+ * thrown: answering "nothing" would hide the only thing the user can do about it.
+ * Results are memoized per request only; never persisted.
  *
  * @typedef {{
  *   visibleIssues: (principal: string, ids: string[]) => Promise<Set<string>>,
@@ -19,6 +20,9 @@
 
 /** @param {string|null|undefined} src @returns {string[]} */
 export const anchorsOf = (src) => (src ? src.split(',').filter(Boolean) : []);
+
+/** The user has not allowed the app to act for them (Forge asUser). @param {any} err */
+export const needsConsent = (err) => err?.name === 'NEEDS_AUTHENTICATION_ERR';
 
 /** @param {OracleBackend} backend */
 export function createOracle(backend) {
@@ -41,7 +45,8 @@ export function createOracle(backend) {
         let ok = new Set();
         try {
           ok = await fn(principal, chunk);
-        } catch {
+        } catch (err) {
+          if (needsConsent(err)) throw err;
           errors++;
         }
         for (const id of chunk) /** @type {Map<string, boolean>} */ (m).set(prefix + id, ok.has(id));
@@ -55,7 +60,8 @@ export function createOracle(backend) {
   async function projects(principal, keys) {
     try {
       return await backend.browsableProjects(principal, keys);
-    } catch {
+    } catch (err) {
+      if (needsConsent(err)) throw err;
       errors++;
       return new Set();
     }

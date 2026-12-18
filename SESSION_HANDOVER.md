@@ -12,6 +12,8 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 - Atlassian sign-in does **not** work in the built-in browser (Google sign-in fails there). Do not ask for it again. Account B is driven over MCP instead.
 - Sweep fix verified live; one disclosure defect fixed; UI phone/accessibility fixes deployed. See `docs/VERIFICATION.md` "Later session of 2026-12-18".
 
+**Update:** B's MCP client is approved, but B must also open Impasse in Jira once and choose Allow access (Forge user consent); then rerun `node tools/live-b.mjs s7`.
+
 **The one remaining manual session**
 1. Developer, in Edge as B: open `http://127.0.0.1:8976/start` while `node tools/mcp-second-client.mjs` runs (PowerShell, repo root) and approve. The client waits indefinitely, then serves for two hours. First attempt failed for a missing `offline_access` scope (fixed, consent not yet proven).
 2. Optional, developer in Edge as A: restrict Confluence page 6651906 to "only specific people" (keep the Impasse app if it is offered). Without it, the restricted-page half of S7 stays not run.
