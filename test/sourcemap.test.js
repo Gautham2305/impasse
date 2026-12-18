@@ -22,7 +22,7 @@ test('Jira fields and links map one fact to one commitment', () => {
   assert.ok(!byCid.has('jl:502'), 'non-Blocks links ignored');
   assert.ok(!byCid.has('jl:503'), 'links leaving the scope ignored');
   assert.equal([...byCid.keys()].filter((k) => k === 'jl:501').length, 1, 'link deduplicated across both sides');
-  assert.deepEqual(m.invalid, [{ ref: 'BAD-1:due', reason: 'INVALID_DATE' }]);
+  assert.deepEqual(m.invalid, [{ ref: 'BAD-1:due', reason: 'INVALID_DATE', src: 'i:10200' }]);
   assert.ok(m.updates.some((u) => u.cid === 'j:10107:due' && u.absent));
   assert.equal(byCid.get('j:10188:due').commitment.owner.accountId, 'acct-SALES-88');
   assert.equal(byCid.get('jl:501').commitment.owner.accountId, 'acct-LEGAL-7', 'a link belongs to the blocked side');

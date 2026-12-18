@@ -37,7 +37,7 @@ export function mapIssues(issues, opts = {}) {
   const events = [];
   /** @type {any[]} */
   const updates = [];
-  /** @type {{ref:string, reason:string}[]} */
+  /** @type {{ref:string, reason:string, src?:string}[]} */
   const invalid = [];
   /** @type {Map<string, string>} */
   const keyToId = new Map();
@@ -71,7 +71,7 @@ export function mapIssues(issues, opts = {}) {
       try {
         return formatDate(parseDate(String(raw).slice(0, 10)));
       } catch {
-        invalid.push({ ref: `${i.key}:${what}`, reason: 'INVALID_DATE' });
+        invalid.push({ ref: `${i.key}:${what}`, reason: 'INVALID_DATE', src: `i:${id}` });
         return null;
       }
     };
@@ -84,7 +84,7 @@ export function mapIssues(issues, opts = {}) {
     if (Number.isSafeInteger(est) && est > 0) {
       const days = Math.ceil(est / 28800);
       if (days <= 3650) updates.push({ ...base(`j:${id}:est`, { kind: 'DURATION', subject: { task: id }, value: days }, FIELD_NAMES.est), assumption: ESTIMATE_ASSUMPTION });
-      else invalid.push({ ref: `${i.key}:estimate`, reason: 'INVALID_NUMBER' });
+      else invalid.push({ ref: `${i.key}:estimate`, reason: 'INVALID_NUMBER', src: `i:${id}` });
     } else updates.push({ cid: `j:${id}:est`, absent: true });
     for (const l of f.issuelinks ?? []) {
       if (String(l?.type?.name ?? '').toLowerCase() !== 'blocks' || seenLinks.has(String(l.id))) continue;
@@ -144,7 +144,7 @@ export function adfText(adf) {
 export function mapMacros(page, keyToId) {
   /** @type {any[]} */
   const updates = [];
-  /** @type {{ref:string, reason:string}[]} */
+  /** @type {{ref:string, reason:string, src?:string}[]} */
   const invalid = [];
   walk(page.adf, (n) => {
     if (!/extension/i.test(String(n.type)) || !String(n.attrs?.extensionKey ?? '').includes(MACRO_KEY)) return;
@@ -164,7 +164,7 @@ export function mapMacros(page, keyToId) {
     if ((kind === 'PRECEDENCE' || kind === 'MAX_GAP') && from && to) subject = { from, to };
     if ((kind === 'DEADLINE' || kind === 'RELEASE') && to) subject = { event: to };
     if (!subject) {
-      invalid.push({ ref: cid, reason: 'NEEDS_SUBJECT' });
+      invalid.push({ ref: cid, reason: 'NEEDS_SUBJECT', src: `p:${page.id}` });
       return;
     }
     const tasks = [subject.from, subject.to, subject.event].filter(Boolean).map((e) => `i:${String(e).split(':')[1]}`);

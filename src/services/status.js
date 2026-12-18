@@ -53,7 +53,7 @@ export async function scopeStatus(deps, principal, scopeId) {
   const model = { events: vm.model.events, commitments: await withDetails(deps.store, vm.model.commitments) };
   const g = compile(model);
   const missing = [
-    ...(scope.invalid ?? []).map((/** @type {any} */ x) => x.ref),
+    ...(await visibleInvalid(deps.oracle, principal, scope.invalid ?? [])),
     ...model.commitments.filter((/** @type {any} */ c) => c.unavailable).map((/** @type {any} */ c) => c.source?.ref ?? c.id),
   ];
   const v = analyze(g, { missingSources: missing });
@@ -90,6 +90,16 @@ export function clientModel(m, principal) {
       source: c.source ? { type: c.source.type, ref: c.source.ref, label: c.source.label } : null,
     })),
   };
+}
+
+/**
+ * Sources the creator could not parse, named only to callers who can view them.
+ * Entries recorded without an anchor are not named.
+ * @param {any} oracle @param {string} principal @param {{ref:string, src?:string}[]} invalid
+ */
+async function visibleInvalid(oracle, principal, invalid) {
+  const seen = await oracle.visible(principal, [...new Set(invalid.flatMap((x) => (x.src ? [x.src] : [])))]);
+  return invalid.filter((x) => x.src && seen.has(x.src)).map((x) => x.ref);
 }
 
 /** Readings that need attention quote page text: only pages the caller can view. */

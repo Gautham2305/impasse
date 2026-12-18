@@ -11,3 +11,6 @@ docs/evidence/raw/
 
 # dev harness credentials (local only)
 .harness/
+
+# security scan outputs (local)
+security-audit-artifacts/

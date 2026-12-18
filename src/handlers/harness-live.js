@@ -12,7 +12,7 @@
  */
 import {
   asAppSearchDiagnosis, asAppSearchIssues, asAppIssuesById, asAppDateFields, asAppCreateTestIssue, asAppLinkBlocks,
-  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage,
+  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppSpaceNamed, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage,
 } from '../adapters/devsite.js';
 import { asAppReadPages } from '../adapters/confluence.js';
 import { asAppReadIssues, asAppIssueIdForKey } from '../adapters/jira.js';
@@ -37,7 +37,7 @@ export async function searchDiagnosis(key) {
 export const liveSite = () => ({
   createIssue: asAppCreateTestIssue, linkBlocks: asAppLinkBlocks, editIssue: asAppEditTestIssue, assign: asAppAssign, peopleOf: asAppPeopleOf,
   // Stubs until the Confluence test-data scopes are authorized (see adapters/devsite.js).
-  testSpace: asAppTestSpace, createPage: asAppCreateTestPage, fieldHistory: asAppFieldHistory, readFields: asAppReadFields, updatePage: asAppUpdateTestPage,
+  testSpace: asAppTestSpace, spaceNamed: asAppSpaceNamed, createPage: asAppCreateTestPage, fieldHistory: asAppFieldHistory, readFields: asAppReadFields, updatePage: asAppUpdateTestPage,
   search: asAppSearchIssues, issuesById: asAppIssuesById, dateFields: asAppDateFields, readPages: asAppReadPages, readIssues: asAppReadIssues,
 });
 
@@ -553,10 +553,11 @@ export async function l11Fallback(store, run, o) {
  * S7 / L3 fixture on the real ledger: visible PLAT issues whose chain runs through a
  * restricted issue and a policy page. Creates two scopes, both owned by the app: a full
  * one (restricted project and page) and a shared one over the PLAT issues only. The page
- * is restricted afterwards by a person; the app cannot set restrictions. Also records how
+ * is restricted afterwards by a person (the app cannot set restrictions), unless `spaceName`
+ * names an already private space that the app can see, in which case it goes there. Also records how
  * an id that does not exist is read by bulk fetch and by the earlier JQL form.
  * @param {any} store the production store @param {string} run
- * @param {{projectKey:string, restrictedKey:string, site?:any, sleep?:(ms:number)=>Promise<void>}} o
+ * @param {{projectKey:string, restrictedKey:string, spaceName?:string, site?:any, sleep?:(ms:number)=>Promise<void>}} o
  */
 export async function s7Prepare(store, run, o) {
   const site = o.site ?? liveSite();
@@ -572,6 +573,9 @@ export async function s7Prepare(store, run, o) {
   try {
     const restrictedId = String((await idForKey(o.restrictedKey)) ?? '');
     note('app reads the restricted issue', !!restrictedId, { key: o.restrictedKey });
+    // Looked up before anything is created, so a space the app cannot see leaves no test data behind.
+    const space = o.spaceName ? await site.spaceNamed(o.spaceName) : await site.testSpace();
+    note(o.spaceName ? 'app sees the private space' : 'test space', !!space, { spaceKey: space?.key ?? null });
     const read = await site.readIssues([restrictedId, '999999999']);
     note('bulk fetch omits a missing id', read.length === 1 && String(read[0].id) === restrictedId, { requested: 2, returned: read.length });
     note('restricted issue is a test fixture', /impasse[- ]test/i.test(String(read[0].fields?.summary ?? '')));
@@ -594,8 +598,6 @@ export async function s7Prepare(store, run, o) {
       const l = await site.linkBlocks(a, b);
       note(`link ${a} blocks ${b}`, !l.error, l.error ? { error: l.error } : {});
     }
-    const space = await site.testSpace();
-    note('test space', !!space, { spaceKey: space?.key ?? null });
     const page = await site.createPage(space.id, `S7 restricted policy (${run})`, [
       `Impasse test data for S7, run ${run}. Restrict this page. Safe to delete.`,
       `${build.key} starts no earlier than 8 January 2027.`,

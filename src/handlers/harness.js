@@ -339,7 +339,7 @@ export async function devHarnessWork(/** @type {any} */ event, /** @type {any} *
     out({ check: 'live_ledger_head', run, version: head.version, at: new Date().toISOString(), latest: types });
   }
   if (which === 's7p') {
-    const r = await s7Prepare(createForgeStore({}), run, { projectKey: TEST_PROJECT, restrictedKey: 'LEGAL-1' });
+    const r = await s7Prepare(createForgeStore({}), run, { projectKey: TEST_PROJECT, restrictedKey: 'LEGAL-1', ...(event?.body?.ns === 'legal' ? { spaceName: 'Legal Restricted' } : {}) });
     for (const s of r.steps) out({ check: 'live_s7_prep_step', run, ...s });
     const { steps, ...summary } = r;
     out({ check: 'live_s7_prep', stepsRun: steps.length, ...summary });

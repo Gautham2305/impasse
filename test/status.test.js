@@ -68,3 +68,18 @@ test('scopes the caller cannot fully view do not exist for them', async () => {
   assert.equal((await listScopes(w.deps('sample-sales'), 'sample-sales')).length, 1);
   await assert.rejects(scopeStatus(w.deps('outsider'), 'outsider', 'scope:atlas'), (e) => e.code === 'NOT_FOUND');
 });
+
+test('unparsed sources recorded at creation are named only to callers who can view them', async () => {
+  const w = world({ hidden: { outsider: new Set(['i:10107']) } });
+  await seedAtlas(w);
+  const scope = await w.store.get('scope', 'scope:atlas');
+  scope.invalid = [
+    { ref: 'PLAT-1:due', reason: 'INVALID_DATE', src: 'i:10101' },
+    { ref: 'LEGAL-9:estimate', reason: 'INVALID_NUMBER', src: 'i:10107' },
+    { ref: 'LEGAL-8:due', reason: 'INVALID_DATE' }, // recorded before anchors were stored
+  ];
+  await w.store.transact([{ op: 'set', entity: 'scope', key: 'scope:atlas', value: scope }]);
+  const view = await scopeStatus(w.deps('outsider'), 'outsider', 'scope:atlas');
+  assert.deepEqual(view.verdict.missingSources, ['PLAT-1:due']);
+  assert.ok(!JSON.stringify(view).includes('LEGAL-'));
+});

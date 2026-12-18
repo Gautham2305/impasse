@@ -239,6 +239,14 @@ export async function asAppTestSpace() {
 
 const esc = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/** A current space the app can see whose name contains `text`: {id, key} or null. @param {string} text */
+export async function asAppSpaceNamed(text) {
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?status=current&limit=100`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'SPACES');
+  const s = (body.results ?? []).find((/** @type {any} */ x) => String(x.name).toLowerCase().includes(text.toLowerCase()));
+  return s ? { id: String(s.id), key: String(s.key) } : null;
+}
+
 /** Create a labelled test page from plain paragraphs. @param {string} spaceId @param {string} title @param {string[]} paragraphs */
 export async function asAppCreateTestPage(spaceId, title, paragraphs) {
   const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages`, {
