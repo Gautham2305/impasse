@@ -15,7 +15,7 @@ import {
   asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage,
 } from '../adapters/devsite.js';
 import { asAppReadPages } from '../adapters/confluence.js';
-import { asAppReadIssues } from '../adapters/jira.js';
+import { asAppReadIssues, asAppIssueIdForKey } from '../adapters/jira.js';
 import { createOracle } from '../authz/oracle.js';
 import { discoverPreview, createScope } from '../services/discover.js';
 import { scopeStatus, simulate } from '../services/status.js';
@@ -547,4 +547,88 @@ export async function l11Fallback(store, run, o) {
     note('sweep records the reworded rule as an unconfirmed replacement', now_?.value === 12 && now_?.status === 'UNCONFIRMED' && rc.valid === false, { days: now_?.value ?? null, reading: now_?.status ?? null, status: rc.status, statusLine: rc.statusLine, scheduled: s.scheduled });
     note('scope view includes the replacement', JSON.stringify(view.verdict.dependsOnUnconfirmed).includes(String(now_?.id)), brief(view.verdict));
   });
+}
+
+/**
+ * S7 / L3 fixture on the real ledger: visible PLAT issues whose chain runs through a
+ * restricted issue and a policy page. Creates two scopes, both owned by the app: a full
+ * one (restricted project and page) and a shared one over the PLAT issues only. The page
+ * is restricted afterwards by a person; the app cannot set restrictions. Also records how
+ * an id that does not exist is read by bulk fetch and by the earlier JQL form.
+ * @param {any} store the production store @param {string} run
+ * @param {{projectKey:string, restrictedKey:string, site?:any, sleep?:(ms:number)=>Promise<void>}} o
+ */
+export async function s7Prepare(store, run, o) {
+  const site = o.site ?? liveSite();
+  const sleep = o.sleep ?? ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)));
+  const idForKey = o.site?.idForKey ?? asAppIssueIdForKey;
+  /** @type {any[]} */
+  const steps = [];
+  const label = `impasse-s7-${run}`;
+  const note = (/** @type {string} */ step, /** @type {boolean} */ ok, /** @type {any} */ data = {}) => {
+    steps.push({ step, ok, ...data });
+    if (!ok) throw Object.assign(new Error(step), { l13: true });
+  };
+  try {
+    const restrictedId = String((await idForKey(o.restrictedKey)) ?? '');
+    note('app reads the restricted issue', !!restrictedId, { key: o.restrictedKey });
+    const read = await site.readIssues([restrictedId, '999999999']);
+    note('bulk fetch omits a missing id', read.length === 1 && String(read[0].id) === restrictedId, { requested: 2, returned: read.length });
+    note('restricted issue is a test fixture', /impasse[- ]test/i.test(String(read[0].fields?.summary ?? '')));
+    let jql = 'accepted';
+    try {
+      jql = `returned ${(await site.search(`id in (${restrictedId},999999999)`)).length}`;
+    } catch (e) {
+      jql = `failed ${/** @type {any} */ (e)?.status ?? ''}`;
+    }
+    note('earlier JQL form with a missing id (recorded only)', true, { jql });
+
+    const mk = async (/** @type {string} */ name, /** @type {any} */ f) => {
+      const r = await site.createIssue({ projectKey: o.projectKey, summary: `S7 ${run} · ${name}`, labels: ['impasse-s7', label], ...f });
+      note(`create issue ${name}`, !r.error, r.error ? { error: r.error } : { key: r.key, id: r.id });
+      return r;
+    };
+    const build = await mk('Build (visible)', { estimateDays: 5 });
+    const launch = await mk('Launch (visible)', { duedate: '2027-03-01' });
+    for (const [a, b] of [[build.key, o.restrictedKey], [o.restrictedKey, launch.key]]) {
+      const l = await site.linkBlocks(a, b);
+      note(`link ${a} blocks ${b}`, !l.error, l.error ? { error: l.error } : {});
+    }
+    const space = await site.testSpace();
+    note('test space', !!space, { spaceKey: space?.key ?? null });
+    const page = await site.createPage(space.id, `S7 restricted policy (${run})`, [
+      `Impasse test data for S7, run ${run}. Restrict this page. Safe to delete.`,
+      `${build.key} starts no earlier than 8 January 2027.`,
+      `Legal approval requires a minimum of 10 calendar days after ${build.key} is complete.`,
+    ]);
+    note('create page', !page.error, page.error ? { error: page.error } : { pageId: page.id });
+
+    const app = (await site.peopleOf(build.key)).creator;
+    const deps = appDeps(store, site, app, sleep);
+    const make = async (/** @type {any} */ def, /** @type {number} */ issues) => {
+      let preview = null;
+      for (let i = 0; i < 12; i++) {
+        preview = await discoverPreview(deps, def);
+        if (preview.counts.issues === issues) break;
+        await sleep(5000);
+      }
+      note(`discovery ${def.name}`, preview?.counts.issues === issues, { counts: preview?.counts });
+      return { preview, created: await createScope(deps, app, def) };
+    };
+    const full = await make({ name: `[Impasse test] S7 full ${run}`, jql: `labels = "${label}" OR key = ${o.restrictedKey} ORDER BY created ASC`, pages: [{ pageId: page.id, subjectKey: o.restrictedKey }] }, 3);
+    let confirmed = 0;
+    for (const u of full.preview.updates) {
+      if (u.commitment.source?.type !== 'text') continue;
+      await confirmReading(deps, app, { cid: u.cid, decision: 'confirm' });
+      confirmed++;
+    }
+    note('page readings confirmed by the page owner (app)', confirmed === 2, { confirmed });
+    const shared = await make({ name: `[Impasse test] S7 shared ${run}`, jql: `labels = "${label}" ORDER BY created ASC`, pages: [] }, 2);
+    const status = await scopeStatus(deps, app, full.created.scopeId);
+    note('full plan holds as the app', status.verdict.feasibility === 'HOLDS', brief(status.verdict));
+    return { ok: true, run, fullScopeId: full.created.scopeId, sharedScopeId: shared.created.scopeId, pageId: page.id, keys: { build: build.key, launch: launch.key }, steps };
+  } catch (e) {
+    if (!(/** @type {any} */ (e)?.l13)) steps.push({ step: 'exception', ok: false, error: `${/** @type {any} */ (e)?.code ?? ''} ${String(/** @type {any} */ (e)?.message ?? e).slice(0, 200)}` });
+    return { ok: false, run, steps };
+  }
 }

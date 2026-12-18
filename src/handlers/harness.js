@@ -28,7 +28,7 @@ import { analyze } from '../domain/solver.js';
 import { versionKey } from '../domain/ids.js';
 import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 import { liveCommentCheck } from '../services/notify.js';
-import { searchDiagnosis, l13Journey, l16Prepare, l16Verify, l5Race, l7Writeback, l11Fallback } from './harness-live.js';
+import { searchDiagnosis, l13Journey, l16Prepare, l16Verify, l5Race, l7Writeback, l11Fallback, s7Prepare } from './harness-live.js';
 import { overlapChecks, performanceChecks } from './harness-scenarios.js';
 import { inventory } from './harness-inventory.js';
 import { refreshSources } from '../services/fingerprint.js';
@@ -330,6 +330,12 @@ export async function devHarnessWork(/** @type {any} */ event, /** @type {any} *
     for (const s of r.steps) out({ check: `live_${which}_step`, run, ...s });
     out({ check: `live_${which}`, ms: Date.now() - t0, run, ok: r.ok, stepsRun: r.steps.length });
   }
+  if (which === 's7p') {
+    const r = await s7Prepare(createForgeStore({}), run, { projectKey: TEST_PROJECT, restrictedKey: 'LEGAL-1' });
+    for (const s of r.steps) out({ check: 'live_s7_prep_step', run, ...s });
+    const { steps, ...summary } = r;
+    out({ check: 'live_s7_prep', stepsRun: steps.length, ...summary });
+  }
   if (which === 'l13' || which === 'l16p') {
     const t0 = Date.now();
     const r = which === 'l13'
@@ -365,7 +371,7 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
-  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns') } });
+  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12', 's7p'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns') } });
   if (which === 'l16v') {
     const proposalId = /^prop:[0-9A-Z]{26}$/.test(q('prop')) ? q('prop') : '';
     const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';
