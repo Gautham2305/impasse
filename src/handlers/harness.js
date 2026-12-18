@@ -330,6 +330,14 @@ export async function devHarnessWork(/** @type {any} */ event, /** @type {any} *
     for (const s of r.steps) out({ check: `live_${which}_step`, run, ...s });
     out({ check: `live_${which}`, ms: Date.now() - t0, run, ok: r.ok, stepsRun: r.steps.length });
   }
+  if (which === 'head') {
+    // Read-only: the real ledger's version and latest journal entry types (no content).
+    const store = createForgeStore({});
+    const head = await readHead(store);
+    const types = [];
+    for (let n = Math.max(1, head.version - 7); n <= head.version; n++) types.push(`${n}:${(await store.get('journal', `jrn:${versionKey(n)}`))?.type ?? 'missing'}`);
+    out({ check: 'live_ledger_head', run, version: head.version, at: new Date().toISOString(), latest: types });
+  }
   if (which === 's7p') {
     const r = await s7Prepare(createForgeStore({}), run, { projectKey: TEST_PROJECT, restrictedKey: 'LEGAL-1' });
     for (const s of r.steps) out({ check: 'live_s7_prep_step', run, ...s });
@@ -371,7 +379,7 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
-  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12', 's7p'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns') } });
+  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12', 's7p', 'head'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns') } });
   if (which === 'l16v') {
     const proposalId = /^prop:[0-9A-Z]{26}$/.test(q('prop')) ? q('prop') : '';
     const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';
