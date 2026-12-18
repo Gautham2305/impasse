@@ -11,27 +11,28 @@ import { json, JSON_HEADERS, safeIds, SourceError } from './http.js';
 const ISSUE_FIELDS = ['summary', 'duedate', 'timeoriginalestimate', 'issuelinks', 'assignee', 'reporter', 'project', 'updated', 'status'];
 
 /** @param {any} requester @param {string[]} ids @param {string[]} fields */
-async function searchByIds(requester, ids, fields) {
+async function readByIds(requester, ids, fields) {
   const clean = safeIds(ids);
-  if (clean.length === 0) return [];
   const out = [];
-  let nextPageToken;
-  do {
-    const res = await requester.requestJira(route`/rest/api/3/search/jql`, {
+  // Bulk fetch, not JQL `id in (…)`: it leaves out what the caller cannot see or what
+  // no longer exists, where JQL can reject the whole query with HTTP 400.
+  for (let i = 0; i < clean.length; i += 100) {
+    const res = await requester.requestJira(route`/rest/api/3/issue/bulkfetch`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ jql: `id in (${clean.join(',')})`, fields, maxResults: 100, ...(nextPageToken ? { nextPageToken } : {}) }),
+      body: JSON.stringify({ issueIdsOrKeys: clean.slice(i, i + 100), fields }),
     });
-    const body = await json(res, 'SEARCH');
+    const body = await json(res, 'BULKFETCH');
+    // Errors here are retriable ones, not "not visible": fail the whole read.
+    if (body.issueErrors?.length) throw new SourceError('HTTP_BULKFETCH', 503);
     out.push(...(body.issues ?? []));
-    nextPageToken = body.nextPageToken;
-  } while (nextPageToken);
+  }
   return out;
 }
 
 /** Visibility oracle backend: which of these issue ids can the user see? @param {string[]} ids */
 export async function asUserVisibleIssues(ids) {
-  const issues = await searchByIds(api.asUser(), ids, ['id']);
+  const issues = await readByIds(api.asUser(), ids, ['summary']);
   return new Set(issues.map((/** @type {any} */ i) => String(i.id)));
 }
 
@@ -90,7 +91,7 @@ export async function asUserDateFields() {
 
 /** Sync as the app: current field values for these issues. @param {string[]} ids @param {string[]} extraFields */
 export async function asAppReadIssues(ids, extraFields = []) {
-  return searchByIds(api.asApp(), ids, [...ISSUE_FIELDS, ...extraFields]);
+  return readByIds(api.asApp(), ids, [...ISSUE_FIELDS, ...extraFields]);
 }
 
 /** Issue keys → ids, as the user (only issues they can view resolve). @param {string[]} keys */
@@ -122,7 +123,7 @@ export async function asUserProbeStatus() {
 
 /** Current values of these fields on one issue, read as the user. @param {string} issueId @param {string[]} fields */
 export async function asUserReadFields(issueId, fields) {
-  const [issue] = await searchByIds(api.asUser(), [issueId], fields);
+  const [issue] = await readByIds(api.asUser(), [issueId], fields);
   if (!issue) throw new SourceError('NOT_FOUND', 404);
   return issue.fields ?? {};
 }

@@ -19,7 +19,7 @@ import { visibleModel } from '../services/view.js';
 import { sampleStatus, sampleSimulate } from '../services/sample.js';
 import { macroStatus, issueCommitments } from '../services/surfaces.js';
 import { applyToJira } from '../services/writeback.js';
-import { confirmReading, declareLever, markPromise } from '../services/commitments.js';
+import { confirmReading, declareLever, markPromise, listUnreadable, releaseSource } from '../services/commitments.js';
 import { getReceipt } from '../services/receiptview.js';
 import { publicKeys, rotateKey } from '../services/keyring.js';
 import { asUserIsAdmin } from '../adapters/jira.js';
@@ -85,6 +85,9 @@ ui('issue-commitments', async (d, who, _i, ctx) => issueCommitments(d, who, Stri
 ui('confirm-reading', async (d, who, i) => confirmReading(d, who, { cid: String(i.cid ?? ''), decision: i.decision }));
 ui('declare-lever', async (d, who, i) => declareLever(d, who, { cid: String(i.cid ?? ''), strength: i.strength, flex: i.flex === undefined ? undefined : Number(i.flex), cost: i.cost === undefined ? undefined : Number(i.cost) }));
 ui('mark-promise', async (d, who, i) => markPromise(d, who, { cid: String(i.cid ?? ''), promise: i.promise === true }));
+// Recovery after a missed delete event (owner, or a Jira admin for ownerless ones).
+ui('unreadable-commitments', async (d, who) => listUnreadable(d, who));
+ui('release-source', async (d, who, i) => releaseSource(d, who, { cid: String(i.cid ?? ''), confirm: i.confirm === true }));
 // Receipts and "Apply to Jira" (synchronous, as the clicking user: A5).
 ui('receipt', async (d, who, i) => getReceipt(d, who, String(i.receiptId ?? '')));
 ui('apply-to-jira', async (d, who, i) => applyToJira(d, who, { receiptId: String(i.receiptId ?? '') }));

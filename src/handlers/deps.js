@@ -4,7 +4,7 @@ import { Queue } from '@forge/events';
 import { createForgeStore } from '../store/forge.js';
 import { createOracle } from '../authz/oracle.js';
 import { liveBackend } from '../authz/live.js';
-import { asUserResolveKeys, asUserSearch, asUserDateFields } from '../adapters/jira.js';
+import { asUserResolveKeys, asUserSearch, asUserDateFields, asUserIsAdmin } from '../adapters/jira.js';
 import { asUserReadPages } from '../adapters/confluence.js';
 import { refreshSources } from '../services/fingerprint.js';
 
@@ -28,6 +28,7 @@ export function makeDeps({ accountId, channel }) {
     resolveIssueKeys: asUserResolveKeys,
     jira: { asUserSearch, asUserDateFields },
     confluence: { asUserReadPages },
+    isAdmin: asUserIsAdmin,
     refreshSources: async (/** @type {string[]} */ cids) => {
       return refreshSources(base, cids);
     },

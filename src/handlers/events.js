@@ -34,7 +34,9 @@ export function hintsFromEvent(e) {
   if (type.startsWith('avi:confluence:') && e.content?.id && e.content?.type === 'page') {
     const action = type.split(':')[2];
     const deleted = action === 'trashed' || action === 'deleted';
-    return [{ anchor: `p:${e.content.id}`, version: `${e.content.version?.number ?? 0}:${action}`, ...(deleted ? { deleted } : {}) }];
+    // Trash and restore do not change the page version, so a repeat must not look like a duplicate.
+    const at = action === 'updated' ? '' : `:${Math.floor(Date.now() / 60_000)}`;
+    return [{ anchor: `p:${e.content.id}`, version: `${e.content.version?.number ?? 0}:${action}${at}`, ...(deleted ? { deleted } : {}) }];
   }
   return [];
 }

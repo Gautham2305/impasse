@@ -247,6 +247,7 @@ modules:
       function: "fn-events"
       events:
         - "avi:confluence:updated:page"
+        - "avi:confluence:restored:page"
   consumer:
     - key: "impasse-work-consumer"
       queue: "impasse-work"

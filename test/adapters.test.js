@@ -58,10 +58,14 @@ test('issue keys are filtered before JQL, and a 400 from Jira resolves nothing',
   assert.equal(calls.length, 0);
 });
 
-test('visibility and discovery run as the user and follow result pages within their bound', async () => {
-  reset((c) => ({ status: 200, body: c.body.nextPageToken ? { issues: [{ id: 2 }] } : { issues: [{ id: 1 }], nextPageToken: 't' } }));
-  assert.deepEqual([...(await jira.asUserVisibleIssues(['1', '2', '3']))], ['1', '2']);
-  assert.deepEqual(calls.map((c) => c.as), ['user', 'user']);
+test('visibility and discovery run as the user; visibility is asked in bounded bulk reads', async () => {
+  // Bulk fetch leaves out what the user cannot see; it does not reject the request.
+  reset((c) => ({ status: 200, body: { issues: c.body.issueIdsOrKeys.filter((id) => id !== '2').map((id) => ({ id })), issueErrors: [] } }));
+  const ids = Array.from({ length: 101 }, (_, i) => String(i + 1));
+  assert.equal((await jira.asUserVisibleIssues(ids)).has('2'), false);
+  assert.deepEqual(calls.map((c) => [c.as, c.path, c.body.issueIdsOrKeys.length]), [['user', '/rest/api/3/issue/bulkfetch', 100], ['user', '/rest/api/3/issue/bulkfetch', 1]]);
+  reset(() => ({ status: 200, body: { issues: [], issueErrors: [{ id: '1', errorMessage: 'try again' }] } }));
+  await assert.rejects(jira.asUserVisibleIssues(['1']), (e) => e.status === 503, 'a partial answer is not an answer');
   reset(() => ({ status: 200, body: { issues: [{ id: 1 }, { id: 2 }], nextPageToken: 't' } }));
   assert.equal((await jira.asUserSearch('project = X', [], 3)).length, 3, 'capped at max');
   assert.equal(calls.length, 2, 'stops paging once the cap is reached');

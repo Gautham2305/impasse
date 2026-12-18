@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { call } from './api.js';
 import { compileModel, solve, leversOf, describeCommitment } from './solve.js';
 import OwnerPanel from './Owner.jsx';
+import Unreadable from './Unreadable.jsx';
 import Canvas from './Canvas.jsx';
 
 /* ---------- small pieces ---------- */
@@ -463,6 +464,7 @@ function Home({ go }) {
         <p className="subtle">Covers scopes you can view.</p>
       </section>
       <NewScope onCreated={(id) => id && go({ name: 'scope', id })} />
+      <Unreadable />
     </main>
   );
 }

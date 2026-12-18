@@ -139,6 +139,7 @@ const defaultSleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout
  * @property {{type:string, actor:string, summary?:string, ref?:string|undefined}} journal
  * @property {any} [result]
  * @property {any} [abort]   if set, nothing is written and this is returned
+ * @property {boolean} [unchanged]  with abort: still apply `ops`, only if the head has not moved
  */
 
 /**
@@ -166,7 +167,20 @@ export async function mutate(store, build, opts = {}) {
       await sleep(50 + Math.floor(random() * 350));
       continue;
     }
-    if (plan.abort !== undefined) return { committed: false, version: state.version, result: plan.abort };
+    if (plan.abort !== undefined) {
+      if (!plan.unchanged) return { committed: false, version: state.version, result: plan.abort };
+      // Nothing to record: apply the caller's ops against the head that was read, without a new version.
+      const check = /** @type {TxnOp} */ ({ op: 'check', entity: 'ledger', key: HEAD_KEY, cond: [{ attr: 'version', op: state.version === 0 ? 'notExists' : 'equalTo', ...(state.version === 0 ? {} : { value: state.version }) }] });
+      try {
+        await store.transact([check, ...(plan.ops ?? [])]);
+        return { committed: false, version: state.version, result: plan.abort };
+      } catch (err) {
+        if (!(err instanceof TxnConflictError)) throw err;
+        if (attempt === retries) break;
+        await sleep(50 + Math.floor(random() * 350));
+        continue;
+      }
+    }
     const model = plan.model ?? { events: state.events, commitments: state.commitments };
     const encoded = encodeModel(model);
     const version = state.version + 1;

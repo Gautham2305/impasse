@@ -45,8 +45,13 @@ export async function applyUpdates(deps, updates, o = {}) {
       }
       const d = await deps.store.get('commitment', u.cid);
       if (!d || d.rev !== cur.rev) throw new TxnConflictError('detail moved during sync');
-      // Older-or-equal source versions are no-ops (events are hints; ordering by version).
-      if (u.sourceVersion !== undefined && d.sourceVersion !== null && d.sourceVersion !== undefined && compareVersion(u.sourceVersion, d.sourceVersion) <= 0) continue;
+      // Older source versions are no-ops (events are hints; ordering by version). The same
+      // version is too, unless it brings back a source that was unreadable or removed.
+      if (u.sourceVersion !== undefined && d.sourceVersion !== null && d.sourceVersion !== undefined) {
+        const order = compareVersion(u.sourceVersion, d.sourceVersion);
+        const returning = !u.unavailable && !u.deleted && (!!d.unavailable || d.status === 'SOURCE_DELETED');
+        if (order < 0 || (order === 0 && !returning)) continue;
+      }
       const next = { ...d };
       // The value stays in force, but nothing may treat it as current until the
       // source is read again. A new revision, like every change to a record.
@@ -104,7 +109,9 @@ export async function applyUpdates(deps, updates, o = {}) {
     }
     const finishing = !!o.claim && o.final !== false;
     if (o.claim) ops.push(/** @type {any} */ (finishing ? fencedJobOp(o.claim, 'SUCCEEDED', { finishedAt: deps.now() }) : fenceCheckOp(o.claim)));
-    if (changed.length === 0 && !finishing) return { abort: { changed: [] }, journal: { type: 'SOURCE_SYNC', actor: 'app' } };
+    // Nothing observed: no ledger version and no journal entry. A finishing job is still
+    // completed under its fence, in one transaction conditioned on the head just read.
+    if (changed.length === 0) return { abort: { changed: [] }, unchanged: finishing, ops: finishing ? ops : [], journal: { type: 'SOURCE_SYNC', actor: 'app' } };
     return {
       model: { events: [...events.values()], commitments: [...byId.values()] },
       ops,
