@@ -151,6 +151,25 @@ Not yet created: restricted Confluence page; a scope holding restricted and visi
 
 Exact next steps are in `SESSION_HANDOVER.md` §6.
 
+## Fixes of 2026-12-18 (local evidence only: not deployed, not observed on Forge)
+
+`npm run verify`: typecheck, 215 tests pass, 0 fail, secret scan passed. The in-memory store is not evidence of Forge behaviour (A7).
+
+| Item | Change | Local check | Live check still needed |
+|---|---|---|---|
+| Hourly no-op ledger writes | A job that observes no change completes under its fence in one transaction that only *checks* the head version; no new ledger version or journal entry | `test/sync-recovery.test.js` (version unchanged; reclaimed lease cannot finish; concurrent ledger change forces a retry) | Ledger version unchanged over two sweeps |
+| **Found:** a source that came back unchanged stayed `unavailable` forever (receipts stuck UNKNOWN); a page restored at the same version stayed removed | The older-or-equal version skip no longer applies to a returning source | same file | Disconnect/reconnect, then read the stored flag |
+| Missed delete event had no owner action | `release-source` resolver and "Unreadable sources" panel: owner (Jira admin if ownerless), explicit confirm, fresh read must still fail, caller must not be able to see the source; journalled `RELEASE_SOURCE`; a later successful read restores it | same file (refusals: non-owner, unconfirmed, source visible, source readable again, access check failing) | UI click on a deployed build |
+| Issue reads used JQL `id in (…)` | Now `POST /rest/api/3/issue/bulkfetch` (documented to omit issues that are invisible or missing; same `read:jira-work` scope). A response with retriable `issueErrors` fails the read | `test/adapters.test.js` (request shape) | **Required before S7**: what Jira returns to user B for `LEGAL-1`; app read of a deleted issue. Whether the old JQL form returned HTTP 400 was not measured |
+| Confluence restore events | Subscribed `avi:confluence:restored:page`; trash/restore hints are no longer dropped as duplicate jobs | hint tests | Trigger observed firing |
+| L12 accept latency | Cause located by counting store calls locally: each accept reads about 411 commitment records in 17 batches, one after another. Batches now run 5 at a time (same number of reads) | `test/many.test.js` | One L12 run. **No latency improvement is claimed** |
+
+Correction to the "Fail closed" row above: "reconnected -> 0 unavailable" was the count returned by that refresh, not the stored flag; because of the defect above the stored flag would have stayed set.
+
+Platform limit (documentation, not measured): `avi:confluence:trashed:page` and `deleted:page` require `write:confluence-content`, a new scope that has not been requested. Trashed pages are detected by the hourly re-read; purged pages become unavailable until released.
+
+Residual limit of release: if a source is hidden from both the app and the owner but still exists, the owner can release it. It is journalled and returns on the next successful read by the app.
+
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
 
 | Date | Purpose | Calls | Spend | Source |

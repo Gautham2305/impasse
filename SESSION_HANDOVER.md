@@ -7,6 +7,14 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ---
 
+## 0a. Current state (2026-12-18, later session) — read this first
+
+Commits `271cc76`, `82380d1` + docs: no-op write fix, returning-source fix, owner release for missed deletions, bulk-fetch issue reads, `restored:page` trigger, parallel batch reads. Local: 215 tests pass [V]. **None is deployed or observed on Forge.** Details: VERIFICATION.md "Fixes of 2026-12-18". Section 5 "Fixes outstanding" items 1 and 2 are done in code.
+
+**Blocked:** Forge CLI is logged out (probably caused by this session running `forge whoami` in the sandboxed shell, against §2). No deploy, logs or live tests until the developer runs `forge login` in the Terminal panel. The built-in browser is not signed in to Atlassian; Edge is read-only to computer use and no Chrome-extension browser is connected.
+
+Next, in order: (1) developer: `forge login`; import Edge cookies for user A into the built-in browser. (2) `forge deploy -e development` (manifest is the `--confluence-test-data` build; adding an event must not need a scope change — stop if it asks). (3) With A's session: create the page in EO, restrict it to A, build a scope with `LEGAL-1`, that page and visible PLAT items, create a browse-but-not-edit fixture for L16. (4) Switch the pane to user B for S7 (stop on any leak), L3, L16; authorize a second MCP client as B for L17 and the two-client L8. (5) Sweeps check, one L12 run, record results.
+
 ## 0. Where things stand
 
 - **In progress: second-account setup for S7 / L3 / L17 and L16 permission loss.** Done: a second user ("user B") invited and signed in; restricted Jira issue `LEGAL-1` created; native Jira denies user B access to it [R]. **No Impasse security test has been run as user B.** Native Jira denial is the precondition, not S7.
