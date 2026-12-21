@@ -47,7 +47,8 @@ export async function onProductEvent(event) {
   for (const h of hintsFromEvent(event)) {
     try {
       const r = await onSourceHint(d, h, push);
-      log({ event: 'hint', type: event?.eventType, ...r });
+      // Most site events touch nothing Impasse tracks: no log line for those (log volume is billed).
+      if (!('ignored' in r)) log({ event: 'hint', type: event?.eventType, ...r });
     } catch (err) {
       log({ event: 'hint_failed', type: event?.eventType, code: /** @type {any} */ (err)?.code ?? /** @type {any} */ (err)?.name });
     }
