@@ -7,6 +7,31 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ---
 
+## 0f. Release closure (2026-12-21, evening; read this first)
+
+**Code.** `1a87eef` security review · `1720570` compressed ledger head, L16 fixture and read-back, unfamiliar-data check, verifier refuses unpinned keys. Development is on 4.25.0. **Production is not deployed** (the developer said "Not yet"). No remote.
+
+**Done** (details in VERIFICATION.md, "Release closure"):
+- OpenGrep and FSRT run and triaged.
+- Offline verifier forgery hole fixed.
+- Capacity measured live and the bound set at about 1,400–1,700 issues per site; the 60% share kept.
+- Real Jira data matches the reference.
+- The safeguard-to-evidence table is written.
+
+**Waiting on the developer**
+1. **L16 permission loss**, deferred by the developer. The fixture is ready: proposal on Release PLAT-33543. Steps:
+   - remove own Edit Issues in PLAT, keep Browse;
+   - Inbox → Approve → View receipt → Apply to Jira, which should be refused;
+   - restore the permission.
+
+   Then, from tab "forge cli", run `powershell -ExecutionPolicy Bypass -File scripts\run-harness.ps1 -Spike l16r -Query "prop=prop:01MACCYME1SFBTW981BJ2QHC3H&expected=2027-03-05" -Issue PLAT-33543 -Wait 90`, then read `forge logs` for `live_l16_refused`. `expected` is the original due date, which must be unchanged.
+2. Production deploy, visual check and branding: as in 0e.
+
+**Known limits to state honestly.**
+- Confluence reading recall is not shown on real pages: the dev site's pages hold no schedule rules.
+- Estimates were not exercised on real data.
+- A schema-2 head cannot be read by app versions before 4.22.0.
+
 ## 0e. State at the end of the final release sprint (2026-12-21, ~13:00 UTC; read this first)
 
 **Code.** Branch `main`, no remote. Latest commits: `9ec0354` generalization suite · `b71a065` no blind approvals and discovery fixes · `c780a94` live B tests, as-of facts, capacity pre-check · `e01c22e` write-back field, receipt labels, canvas fixes · `25550a9` per-person capacity share · later docs commits. `npm run verify`: **251 pass, 0 fail**, typecheck clean, secret scan clean. Development: **4.19.0** verified live (L13); a further deploy with the per-person share and logging change was started. Production: **nothing deployed; not authorised.**

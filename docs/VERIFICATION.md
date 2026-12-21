@@ -279,6 +279,8 @@ Twelve seeded, reproducible datasets of raw Jira-shaped issues (`test/generaliza
 
 The head is site-wide, and an issue shared by several scopes is stored once. A site therefore holds about **350 distinct fully populated issues** in total. Beyond that, scope creation is refused up front.
 
+**Superseded later on 2026-12-21:** the head is now stored compressed. The current limits are in "Release closure" below.
+
 ### Later on 2026-12-21
 
 | Item | Result | Class |
@@ -296,3 +298,94 @@ The head is site-wide, and an issue shared by several scopes is stored once. A s
 | Light/dark theme | Theme follows Jira through the bridge; not testable in the mock | Unverified |
 | Development **4.20.0** deployed (per-person share, logging, canvas and receipt fixes) | `forge lint` clean; eligible for Runs on Atlassian. Not re-run live after this deploy | Live dev (deploy only) |
 | Production environment variables (`forge variables list -e production`) | "There are no variables in the production environment": the dev harness switch and the LLM allowlist are absent, so both are off | Production (read-only check) |
+
+## Release closure, 2026-12-21 (commits `1a87eef`, `1720570`; development 4.21.0–4.25.0; nothing deployed to production)
+
+### Security scanners (details in `docs/SECURITY_REVIEW.md`, evidence in `docs/evidence/sast-2026-12-21/`)
+
+| Check | Result | Class |
+|---|---|---|
+| OpenGrep 1.16.2 with the Forge rule pack | 2 hits, both triaged as not exploitable. (1) `forge-webtrigger-missing-auth` on `devHarnessWork`: this is a queue consumer, not a web trigger. The real trigger checks a shared key with `timingSafeEqual`, and neither is in the production manifest. (2) `fs` in a local mock-fixture script | Local scan |
+| FSRT | Run on a copy with wrapper exports, because v0.1.1 does not follow `export {…} from` (the first run analysed nothing). All 16 entry points analysed; 0 Authentication, Authorization or Secret findings. The Permission checker did not run | Local scan, coverage gap noted |
+| `npm audit --omit=dev` | Root: 8 high, all transitive through the latest `@forge/react` / `@forge/bridge`. `static/app`: 5 high, 7 moderate. None of the affected packages is in the built bundle (checked with grep of `dist`) | Local |
+| **Defect: offline verifier trusted the receipt's own key** (CWE-347) | Fixed. Without `--pubkey`, the result is now `UNPINNED` (exit 3), never VALID. Tests: a forged receipt signed with a fresh embedded key is UNPINNED unpinned and INVALID against the installation key. The in-app verifier ignores the embedded key and rejects unknown kids | Local tests |
+
+### Ledger capacity (compressed head, same single-record CAS)
+
+- **Change.** The head is stored as raw deflate + base64 in the same record, as schema 2. `graphHash` is still taken over the uncompressed canonical model. Schema-1 heads are still read, and the next write stores schema 2. This is forward-only: an older app version cannot read a schema-2 head.
+- **Limits.**
+  - Stored size: at most 200 KiB.
+  - Uncompressed model: at most 900 KiB.
+  - Projected use after a new scope: at most 95%.
+  - One person: at most 60%.
+- **Live timing on Forge** (run `cap1797859416`, development 4.23.0, Node 24 arm64). The test creates 200-issue generated scopes in memory until refused. The times measure computation only; storage I/O is not included.
+
+| Issues on site | Used | Create scope | Read + solve |
+|---|---|---|---|
+| 200 | 9% | 979 ms | 78 ms |
+| 800 | 32% | 2,925 ms | 120 ms |
+| 1,200 | 47% | 4,938 ms | 228 ms |
+| 1,600 | 62% | 7,060 ms | 407 ms |
+| 2,000 | 77% | 10,142 ms | 325 ms |
+| 2,400 | 92% | 12,601 ms | 321 ms |
+| 2,600 (13th scope) | refused at 99% | 346 ms | – |
+
+  Creating a scope runs synchronously within Forge's 25 s limit, so creation time, not storage, is the real bound. The uncompressed bound was lowered from 1,536 KiB to 900 KiB so that the slowest creation stays near 7 s.
+- **Resulting capacity** (local measurement, largest site that fits at ≤95%):
+  - 1,700 issues with generated summaries;
+  - 1,500 with a realistic 3,000-word vocabulary;
+  - 1,400 with random-character summaries.
+
+  The schema-1 head held about 370. The ledger test still fits at least 3,000 bare commitments: 3,131–3,260 were measured.
+- **Per-person 60%.** Kept: it is the only guard against one user filling a site whose commitments are never removed. At about 8% per 200-issue scope, one person can create about 7 full-size scopes. Old scopes' recorded share was measured against the uncompressed size, so it over-counts. The error is on the conservative side.
+
+### L16 permission loss
+
+| Step | Result | Class |
+|---|---|---|
+| Can a workflow status lock editing? (run `l161797858211`, probe issue PLAT-33541, left on the site with label `impasse-l16`) | No. PLAT's workflow is To Do → In Progress → Done, and Edit Issues stays granted in every status. A permission change by the developer is the only way to remove edit rights | Live dev |
+| Fixture, automated (run `l161797860037`, development 4.24.0) | **PASS, 9/9 steps.** Build PLAT-33542 blocks Release PLAT-33543. The due date was declared negotiable, ownership moved to the developer, and a proposal `prop:01MACCYME1SFBTW981BJ2QHC3H` (scope `scope:01MACCYHVG3BGK5672VR8F028S`) is PENDING_APPROVAL (HOLDS preview) with only the developer as approver. The Release due date is 2027-03-05. No account id was logged | Live dev |
+| Refusal read-back logic (`l16VerifyRefused`) | Passes after an apply refused for want of edit permission, and fails before any attempt | Local test |
+| Manual step and live read-back | **Not run.** The developer deferred it (2026-12-21): remove own Edit Issues in PLAT, keep Browse; approve; Apply to Jira; restore the permission. Then run `l16r` | Unverified |
+
+### Unfamiliar live data (not generated, not labelled `impasse*`)
+
+Jira samples (run `ufa1797860141`, development 4.24.0). Each sample is run through the real mapping and solver and compared with the independent generalization reference:
+
+| Sample | Issues | Projects | Commitments | Verdict matches | Earliest-date mismatches |
+|---|---|---|---|---|---|
+| Recent, all projects | 167 | 13 | 70 | yes (HOLDS) | 0 / 167 |
+| With Blocks links | 56 | 12 | 87 | yes | 0 / 56 |
+| With due dates | 200 | 5 | 200 | yes | 0 / 200 |
+| Projects MOBL, MC, SALES, LEO, PLAT, CX, MPLAT, LEGAL | 1–167 each | 1 each | 0–103 | yes, all | 0 |
+
+- 0 invalid commitments, and all real samples were feasible. IMPOSSIBLE verdicts and their proofs were exercised only on generated and sample data.
+- No sampled issue had a time estimate, so estimate mapping is untested on real data.
+- PLAT is a company-managed (classic) software project. No team-managed project was found to sample.
+- The first run failed on Jira's refusal of unbounded JQL (HTTP 400). Fixed: every query now carries a condition.
+
+Confluence (runs `ufa1797860141` and `ufa1797860513`, development 4.25.0):
+- 40 recent pages were read; 34 remained after skipping test titles. They produced 0 readings, so no false positives.
+- False-negative check: 1,697 sentences were scanned for dates and schedule words. Only one held a date: a "Due date" field in a decision template, which is not a rule between issues. Ten held words like before, after or due, and none were schedule rules.
+- So reading recall on real prose is **not established** by this site. It rests on the generated corpus only.
+
+### Safeguards: blueprint and directive mapped to evidence
+
+| Safeguard | Regression test (local) | Live evidence |
+|---|---|---|
+| S1 atomic CE transaction, CAS head | ledger and L1 harness tests | PASS: 20 writers, 1 winner (2026-12-16) |
+| L15 expired job lease, fenced late commit | `expired lease: reclaimed; the late worker commit is rejected atomically with its result` | PASS 2026-12-16 |
+| L6 duplicate enqueue / claims | `duplicate enqueue x5 …`, `concurrent claims → one owner` | PASS |
+| L14 / A6.6 signing keys: one keyring, contiguous rotations, old signatures verify | `A6.6: rotation during signing …`, keyring tests | PASS (6 inits, 4 rotations) |
+| Trusted keys only (in app and offline) | the two forgery tests of 2026-12-21 | Not run live; logic is local |
+| A2 validity in five dimensions | `A2: valid only when all five dimensions pass (32 combinations)` | Receipts VALID in L13 |
+| A3 LLM budget | `100 concurrent reservations never exceed the cap`, settle and sweep tests | L10 PASS; A3 race PASS for the order observed |
+| A4 disclosure | `restricted conflict discloses nothing …`, leak scan as a restricted user | S7, L17, L3 PASS as account B |
+| A5 write-back | `A5 decide: …` (conflict, lost permission, read-back) | L7 PASS; L16 happy path PASS; permission loss pending (above) |
+| A6.4 ledger size | capacity tests (ledger, generalization) | Live timing above |
+| A6.5 owner change invalidates approvals | `owner change on a commitment invalidates pending approvals …` | – |
+| No blind approvals | tests of 2026-12-21 | – |
+
+### Regression
+
+`npm run verify` before commit `1720570`: typecheck clean, **256 pass, 0 fail**, secret scan passed (203 files).
