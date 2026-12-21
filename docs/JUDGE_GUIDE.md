@@ -70,7 +70,7 @@ Expected results, each verified live on the development site:
 | Any issue → **Commitments** panel | The commitments on that issue, pending approvals, Approve/Decline |
 | Jira settings → Apps → **Impasse** (admin) | Ledger size and version, signing keys (public key for offline verification), background jobs |
 | Confluence editor → `/Impasse` → **Impasse commitment** macro | State a commitment on a page in plain words; it shows whether it is in a scope |
-| Receipt → **Check it yourself** | The signed receipt JSON. `node tools/verify-receipt.mjs receipt.json --pubkey <key>` checks it without Impasse |
+| Receipt → **Check it yourself** | The signed receipt JSON. `node tools/verify-receipt.mjs receipt.json --pubkey <key>` checks it without Impasse. The key must come from the Impasse admin page: without `--pubkey` the result is UNPINNED, never VALID |
 
 ## 5. Agents
 
@@ -94,4 +94,5 @@ There are 11 tools, the same ones Rovo and the UI use. Answers carry `basis: cal
 - It models time constraints (dates, durations, order, maximum gaps). It does not model people's capacity or workload, story points or calendars beyond calendar days.
 - It reads English dated sentences with a deterministic extractor. Anything ambiguous is flagged for a person, never guessed.
 - A scope is a snapshot of the issues its query matched when it was created; later changes to those issues are tracked, new matching issues are not added.
-- One site's ledger holds roughly 350 fully populated issues. Scope creation beyond that is refused up front, as is one person using more than 60%.
+- One site's ledger holds about 1,400–1,700 fully populated issues (measured; fewer when issue summaries are long and varied). Each scope reads at most 200 issues. Scope creation beyond the site's capacity is refused up front, as is one person using more than 60% of it. Commitments are never removed, so this capacity is used up over the life of the installation.
+- Creating a 200-issue scope takes about 1 s on an empty site and up to about 7 s of computation when the site is nearly full (measured on Forge).

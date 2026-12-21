@@ -12,10 +12,12 @@
  * It cannot check whether sources have changed since, or current approvals: only
  * Impasse can, for a caller who can view the sources. A signature shows that the
  * installation holding the key issued exactly this content; it does not prove what
- * the sources said. Pin the key: pass --pubkey from the Impasse admin page, otherwise
- * the key embedded in the export is used and the result says it is unpinned.
+ * the sources said. Pin the key: pass --pubkey from the Impasse admin page. Without it
+ * the signature can only be checked against the key the export carries, which anyone
+ * forging a receipt would also carry: integrity is then UNPINNED, never VALID.
  *
- * Exit code 0 only when integrity is VALID and math is PROVEN.
+ * Exit code 0 only when integrity is VALID (pinned key) and math is PROVEN; 3 when the
+ * signature matches only the receipt's own embedded key; 1 otherwise.
  */
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -130,7 +132,12 @@ export function verifyReceipt(r, pinned = null) {
       const der = Buffer.from(keyB64, 'base64');
       out.keyFingerprint = createHash('sha256').update(der).digest('hex').slice(0, 16);
       const ok = verify(null, Buffer.from(r.contentHash, 'utf8'), createPublicKey({ key: der, format: 'der', type: 'spki' }), Buffer.from(String(r.signature), 'base64'));
-      if (ok) out.integrity = 'VALID'; else out.problems.push('signature does not verify with this key');
+      if (!ok) out.problems.push('signature does not verify with this key');
+      else if (pinned) out.integrity = 'VALID';
+      else {
+        out.integrity = 'UNPINNED';
+        out.problems.push('signature matches only the key carried in the receipt itself, which proves nothing about who issued it: pass --pubkey with the key from the Impasse admin page');
+      }
     } catch (e) {
       out.problems.push(`key or signature unreadable: ${/** @type {Error} */ (e).message}`);
     }
@@ -151,6 +158,6 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/
   }
   const res = verifyReceipt(JSON.parse(readFileSync(file, 'utf8')), i >= 0 ? args[i + 1] : null);
   console.log(JSON.stringify(res, null, 2));
-  if (!res.keyPinned && res.integrity === 'VALID') console.error('Note: key not pinned. Compare keyFingerprint with the key listed on the Impasse admin page, or pass --pubkey.');
-  process.exit(res.integrity === 'VALID' && res.math === 'PROVEN' ? 0 : 1);
+  if (res.integrity === 'UNPINNED') console.error('Not verified: pass --pubkey with the key listed on the Impasse admin page (or compare keyFingerprint with it).');
+  process.exit(res.integrity === 'VALID' && res.math === 'PROVEN' ? 0 : res.integrity === 'UNPINNED' ? 3 : 1);
 }

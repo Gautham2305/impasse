@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryStore } from '../src/store/memory.js';
-import { l13Journey, l16Prepare, l16Verify, l5Race, l7Writeback, l11Fallback } from '../src/handlers/harness-live.js';
+import { l13Journey, l16Prepare, l16Verify, l16VerifyRefused, l5Race, l7Writeback, l11Fallback } from '../src/handlers/harness-live.js';
 import { applyToJira } from '../src/services/writeback.js';
 import { approvalView, approve } from '../src/services/negotiation.js';
 import { createOracle } from '../src/authz/oracle.js';
@@ -141,6 +141,27 @@ test('L16 read-back: passes after a user apply, and fails when Jira does not hol
     },
   } }, dev, { receiptId: a.receiptId });
   const r = await l16Verify(store, opts);
+  assert.equal(r.ok, true, JSON.stringify(r.steps.filter((s) => !s.ok)));
+  assert.ok(!JSON.stringify(r).includes(dev), 'the developer account id is never returned');
+});
+
+test('L16 permission loss read-back: passes when the apply was refused for want of edit permission, fails before any attempt (logic check only)', async () => {
+  const site = fakeSite();
+  const store = createMemoryStore();
+  const dev = 'dev-account-0001';
+  const prep = await l16Prepare(store, 'test5', { projectKey: 'PLAT', assignee: dev, site, sleep: async () => {} });
+  const seeAll = createOracle({ visibleIssues: async (_p, ids) => new Set(ids), visiblePages: async (_p, ids) => new Set(ids), browsableProjects: async (_p, k) => new Set(k) });
+  const base = { store, oracle: seeAll, now: () => Date.now(), sleep: async () => {}, readIssues: site.readIssues, readPages: site.readPages };
+  const v = await approvalView(base, dev, prep.proposalId);
+  const a = await approve(base, dev, { proposalId: prep.proposalId, bindingHash: v.bindingHash, decision: 'approve' });
+  site.fieldHistory = async () => [];
+  const opts = { proposalId: prep.proposalId, issueKey: prep.keys.release, original: '2027-03-05', site };
+  assert.equal((await l16VerifyRefused(store, opts)).ok, false, 'no apply attempted yet');
+  let writes = 0;
+  const r1 = await applyToJira({ ...base, io: { canEdit: async () => false, read: async () => ({}), write: async () => { writes += 1; return 'OK'; } } }, dev, { receiptId: a.receiptId });
+  assert.equal(r1.fields[0].state, 'FORBIDDEN');
+  assert.equal(writes, 0);
+  const r = await l16VerifyRefused(store, opts);
   assert.equal(r.ok, true, JSON.stringify(r.steps.filter((s) => !s.ok)));
   assert.ok(!JSON.stringify(r).includes(dev), 'the developer account id is never returned');
 });

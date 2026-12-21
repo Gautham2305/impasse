@@ -49,7 +49,10 @@ test('stale but still feasible: a chained replacement supersedes the old receipt
   const s = await statusOf(w, r.receiptId);
   assert.deepEqual([s.integrity, s.math, s.freshness, s.lifecycle], ['VALID', 'PROVEN', 'CURRENT', 'ACTIVE']);
   assert.equal((await statusOf(w, receiptId)).valid, false, 'the superseded receipt is no longer valid');
-  const out = verifyReceipt((await getReceipt(w.deps('sample-sales'), 'sample-sales', r.receiptId)).export);
+  // Pinned to the installation's published key, as the admin page lists it.
+  const { publicKeys } = await import('../src/services/keyring.js');
+  const [key] = (await publicKeys(w.store)).filter((k) => k.active);
+  const out = verifyReceipt((await getReceipt(w.deps('sample-sales'), 'sample-sales', r.receiptId)).export, key.publicKey);
   assert.deepEqual([out.integrity, out.math], ['VALID', 'PROVEN']);
   assert.deepEqual(await revalidate(w.deps('app'), receiptId), { status: 'SKIPPED' });
 });

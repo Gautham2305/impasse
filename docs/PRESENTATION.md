@@ -74,6 +74,6 @@ Use the criteria exactly as worded on the Devpost page; this maps them to eviden
 - Time constraints only: no people-capacity model, no story points, calendar days only (8 hours of estimate = 1 day).
 - English dated sentences only; ambiguous ones are flagged, never guessed.
 - A scope is a snapshot of the issues its query matched; new issues are not added later.
-- About 350 fully populated issues per site (one 200 KiB ledger head); refused up front beyond that.
+- About 1,400–1,700 fully populated issues per site (one compressed 200 KiB ledger head, bounded at 900 KiB uncompressed so the slowest scope creation stays near 7 s); refused up front beyond that; one person at most 60%.
 - The Rovo agent once answered without calling its tool on a vague prompt (S2); the prompt was hardened and not re-measured.
 - The production installation and the Jira-rendered UI after the latest changes are covered in VERIFICATION.md's open items.

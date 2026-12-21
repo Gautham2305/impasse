@@ -11,12 +11,17 @@
  * as-user path is exercised by the UI, Rovo and MCP (S2), not here.
  */
 import {
-  asAppSearchDiagnosis, asAppSearchIssues, asAppIssuesById, asAppDateFields, asAppCreateTestIssue, asAppLinkBlocks,
+  asAppSearchDiagnosis, asAppSearchIssues, asAppIssuesById, asAppDateFields, asAppCreateTestIssue, asAppLinkBlocks, asAppTransitions, asAppTransition, asAppEditState, asAppRecentPageIds, asAppProjectStyle,
   asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppSpaceNamed, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage,
 } from '../adapters/devsite.js';
 import { asAppReadPages } from '../adapters/confluence.js';
 import { asAppReadIssues, asAppIssueIdForKey } from '../adapters/jira.js';
 import { createOracle } from '../authz/oracle.js';
+import { mapIssues, mapReadings, adfText } from '../domain/sourcemap.js';
+import { compile } from '../domain/compile.js';
+import { analyze } from '../domain/solver.js';
+import { verifyCycle } from '../domain/verifier.js';
+import { reference, dayOf } from '../../test/generalization/generate.js';
 import { discoverPreview, createScope } from '../services/discover.js';
 import { scopeStatus, simulate } from '../services/status.js';
 import { confirmReading, declareLever, markPromise } from '../services/commitments.js';
@@ -26,6 +31,7 @@ import { refreshSources } from '../services/fingerprint.js';
 import { revalidate } from '../services/revalidate.js';
 import { readHead } from '../store/ledger.js';
 import { applyToJira, LEASE_MS } from '../services/writeback.js';
+import { outboxKey, writeBackStatus } from '../services/outbox.js';
 import { sweep, runJob } from '../services/worker.js';
 
 /** Search diagnosis (why an app-side JQL search came back empty). @param {string} key */
@@ -35,7 +41,7 @@ export async function searchDiagnosis(key) {
 
 /** The real development site, as the app. */
 export const liveSite = () => ({
-  createIssue: asAppCreateTestIssue, linkBlocks: asAppLinkBlocks, editIssue: asAppEditTestIssue, assign: asAppAssign, peopleOf: asAppPeopleOf,
+  createIssue: asAppCreateTestIssue, recentPageIds: asAppRecentPageIds, projectStyle: asAppProjectStyle, transitions: asAppTransitions, transition: asAppTransition, editState: asAppEditState, linkBlocks: asAppLinkBlocks, editIssue: asAppEditTestIssue, assign: asAppAssign, peopleOf: asAppPeopleOf,
   // Stubs until the Confluence test-data scopes are authorized (see adapters/devsite.js).
   testSpace: asAppTestSpace, spaceNamed: asAppSpaceNamed, createPage: asAppCreateTestPage, fieldHistory: asAppFieldHistory, readFields: asAppReadFields, updatePage: asAppUpdateTestPage,
   search: asAppSearchIssues, issuesById: asAppIssuesById, dateFields: asAppDateFields, readPages: asAppReadPages, readIssues: asAppReadIssues,
@@ -216,6 +222,35 @@ export async function l13Journey(store, run, o) {
 }
 
 /**
+ * L16 lock probe: which status of the test project makes an issue non-editable for
+ * everyone (Jira workflow property jira.issue.editable=false)? Creates one labelled
+ * issue, walks the offered transitions breadth-first (at most 12 moves) and records
+ * Jira's own EDIT_ISSUES answer for the app's account in each status. Leaves the
+ * issue in the first non-editable status found. Writes nothing else.
+ * @param {string} run @param {{projectKey:string, site?:any}} o
+ */
+export async function l16LockProbe(run, o) {
+  const site = o.site ?? liveSite();
+  const label = `impasse-l16-${run}`;
+  const steps = [];
+  const made = await site.createIssue({ projectKey: o.projectKey, summary: `L16 ${run} · lock probe`, labels: ['impasse-l16', label] });
+  if (made.error) return { ok: false, steps: [{ step: 'create probe issue', ok: false, error: made.error }] };
+  const seen = new Set();
+  let state = await site.editState(made.key);
+  steps.push({ step: 'start', ok: true, ...state });
+  seen.add(state.status);
+  for (let moves = 0; moves < 12 && state.canEdit; moves++) {
+    const next = (await site.transitions(made.key)).find((/** @type {any} */ t) => !seen.has(t.to));
+    if (!next) break;
+    const st = await site.transition(made.key, next.id);
+    state = await site.editState(made.key);
+    seen.add(next.to);
+    steps.push({ step: `transition to ${next.to}`, ok: st === 204, httpStatus: st, ...state });
+  }
+  return { ok: !state.canEdit && state.canBrowse, key: made.key, lockedStatus: state.canEdit ? null : state.status, statusesTried: [...seen], steps };
+}
+
+/**
  * L16 preparation on the REAL ledger: two labelled Jira issues, a scope, a negotiable
  * due date owned by `assignee` (the developer, assigned in Jira), and a proposal by the
  * app that `assignee` must approve. The developer then approves in the Approvals inbox
@@ -334,6 +369,149 @@ export async function l16Verify(store, o) {
     note('exception', false, { error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 300) });
   }
   return { ok, steps };
+}
+
+/**
+ * L16 permission loss, read-back after the developer approved and clicked "Apply to Jira"
+ * while unable to edit the issue (edit permission removed by a Jira admin). Expects: the
+ * proposal accepted; the field's outbox record FORBIDDEN / NO_EDIT_PERMISSION, attempted
+ * by the approver; the due date unchanged in Jira and no due-date change in its history;
+ * the receipt not APPLIED. Reads only. Account ids are compared, never returned.
+ * @param {any} store @param {{proposalId:string, issueKey:string, original:string, site?:any}} o
+ */
+export async function l16VerifyRefused(store, o) {
+  const site = o.site ?? liveSite();
+  /** @type {any[]} */
+  const steps = [];
+  let ok = true;
+  const note = (/** @type {string} */ step, /** @type {boolean} */ pass, /** @type {any} */ data = {}) => {
+    steps.push({ step, ok: pass, ...data });
+    ok = ok && pass;
+  };
+  try {
+    const prop = await store.get('proposal', o.proposalId);
+    note('proposal accepted (approved by the developer)', prop?.state === 'ACCEPTED' && !!prop.receiptId, { state: prop?.state ?? 'MISSING' });
+    if (!prop?.receiptId) return { ok: false, steps };
+    const edit = prop.changes.find((/** @type {any} */ c) => c.op === 'edit');
+    const rec = await store.get('outbox', outboxKey(prop.receiptId, edit.cid));
+    note('apply attempted and refused: FORBIDDEN / NO_EDIT_PERMISSION, by the approver', rec?.state === 'FORBIDDEN' && rec?.reason === 'NO_EDIT_PERMISSION' && rec?.by === prop.requiredApprovers[0],
+      { state: rec?.state ?? 'NO_ATTEMPT', reason: rec?.reason ?? null, attempts: rec?.attempts ?? 0, byApprover: rec?.by === prop.requiredApprovers[0] });
+    const people = await site.peopleOf(o.issueKey);
+    note('due date unchanged in Jira', people.duedate === o.original, { duedate: people.duedate, original: o.original });
+    const history = await site.fieldHistory(o.issueKey, 'duedate');
+    note('Jira history: no due-date change', history.length === 0, { changes: history.length });
+    const st = await writeBackStatus(store, prop.receiptId, [edit.cid]);
+    note('receipt write-back not APPLIED', st.writeBack !== 'APPLIED', { writeBack: st.writeBack });
+  } catch (e) {
+    note('exception', false, { error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 300) });
+  }
+  return { ok, steps };
+}
+
+const DATE_RE = /\b(20\d\d-\d\d-\d\d|\d{1,2}\/\d{1,2}\/\d{2,4}|(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.? \d{1,2}(st|nd|rd|th)?|\d{1,2}(st|nd|rd|th)? (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*|Q[1-4] 20\d\d)\b/i;
+const SCHEDULE_RE = /\b(deadline|due|no later than|not before|no earlier than|at least \d+ (business )?(days?|weeks?)|within \d+ (business )?(days?|weeks?)|before|after)\b/i;
+
+/**
+ * Unfamiliar live data: real issues and pages already on the site (not Impasse test data),
+ * mapped and solved exactly as discovery does, then checked against the independent
+ * reference schedule of the generalization suite (test/generalization/generate.js). Reads
+ * only, as the app. Reports counts, verdicts and mismatches by issue key; for page text,
+ * each candidate reading's kind, value and a short quote, for a human false-positive check.
+ * @param {(o:any)=>void} out @param {string} run @param {{site?:any}} [o]
+ */
+export async function unfamiliarData(out, run, o = {}) {
+  const site = o.site ?? liveSite();
+  const fields = await site.dateFields();
+  const startFieldId = fields.find((/** @type {any} */ f) => /^start date$/i.test(String(f.name)))?.id ?? null;
+  const notTest = (/** @type {any} */ x) => !(x.fields?.labels ?? []).some((/** @type {string} */ l) => l.startsWith('impasse'));
+  // Jira's search refuses unbounded JQL: every query here carries a condition.
+  const RECENT = 'updated >= -3650d ORDER BY updated DESC';
+  let recent = [];
+  try {
+    out({ check: 'live_unfamiliar_project_style', run, project: 'PLAT', ...(await site.projectStyle('PLAT')) });
+  } catch (e) {
+    out({ check: 'live_unfamiliar_project_style', run, error: String(/** @type {any} */ (e)?.message ?? e).slice(0, 120) });
+  }
+  try {
+    recent = (await site.search(RECENT, ['labels', ...(startFieldId ? [startFieldId] : [])])).filter(notTest);
+  } catch (e) {
+    out({ check: 'live_unfamiliar_jira', run, sample: 'project discovery', error: String(/** @type {any} */ (e)?.message ?? e).slice(0, 200) });
+  }
+  const projects = [...new Set(recent.map((/** @type {any} */ x) => String(x.fields?.project?.key ?? '')))].filter((k) => /^[A-Z][A-Z0-9_]{0,19}$/.test(k)).slice(0, 8);
+  /** @type {[string, string][]} */
+  const samples = [
+    ['recent, all projects', RECENT],
+    ['with blocks links', 'issueLinkType in (blocks, "is blocked by") ORDER BY updated DESC'],
+    ['with due dates', 'duedate is not EMPTY ORDER BY duedate ASC'],
+    ['with estimates', 'originalEstimate is not EMPTY ORDER BY updated DESC'],
+    ...projects.map((k) => /** @type {[string, string]} */ ([`project ${k}`, `project = "${k}" ORDER BY updated DESC`])),
+  ];
+  /** @type {Map<string,string>} */
+  const allKeys = new Map();
+  for (const [name, jql] of samples) {
+    try {
+      const issues = (await site.search(jql, ['labels', ...(startFieldId ? [startFieldId] : [])])).filter(notTest);
+      for (const x of issues) allKeys.set(String(x.key), String(x.id));
+      const t0 = Date.now();
+      const m = mapIssues(issues, { startFieldId });
+      const model = { events: m.events, commitments: m.updates.filter((/** @type {any} */ u) => !u.absent).map((/** @type {any} */ u) => ({ ...u.commitment, id: u.cid })) };
+      const g = compile(model);
+      const v = analyze(g);
+      const ms = Date.now() - t0;
+      const ref = reference(issues, startFieldId ?? '__none__');
+      const lateRef = ref.ef ? issues.map((/** @type {any} */ x, /** @type {number} */ i) => (x.fields.duedate && /** @type {number[]} */ (ref.ef)[i] > dayOf(x.fields.duedate) ? x.key : null)).filter(Boolean) : null;
+      const expected = !ref.ef ? 'IMPOSSIBLE' : lateRef?.length ? 'IMPOSSIBLE' : 'HOLDS';
+      const proofsVerified = v.proofs.every((/** @type {any} */ p) => verifyCycle(g.edges, p.edges, p.deficit).ok);
+      /** @type {string[]} */
+      const earliestMismatch = [];
+      if (expected === 'HOLDS' && v.feasibility === 'HOLDS' && ref.ef) {
+        issues.forEach((/** @type {any} */ x, /** @type {number} */ i) => {
+          const got = v.earliest?.get(`e:${x.id}:f`);
+          if (got !== undefined && got !== /** @type {number[]} */ (ref.ef)[i]) earliestMismatch.push(String(x.key));
+        });
+      }
+      const reasons = /** @type {Record<string, number>} */ ({});
+      for (const r of m.invalid) reasons[r.reason] = (reasons[r.reason] ?? 0) + 1;
+      const f = (/** @type {(x:any)=>boolean} */ p) => issues.filter(p).length;
+      out({
+        check: 'live_unfamiliar_jira', run, sample: name, issues: issues.length,
+        projects: new Set(issues.map((/** @type {any} */ x) => x.fields?.project?.key)).size,
+        withDue: f((x) => !!x.fields.duedate), withEstimate: f((x) => (x.fields.timeoriginalestimate ?? 0) > 0), withStart: startFieldId ? f((x) => !!x.fields[startFieldId]) : 0,
+        blocksLinksInSample: ref.edges.length, commitments: model.commitments.length, invalid: m.invalid.length, invalidReasons: reasons,
+        feasibility: v.feasibility, expected, verdictMatches: v.feasibility === expected, proofs: v.proofs.length, proofsVerified,
+        earliestChecked: expected === 'HOLDS' && v.feasibility === 'HOLDS' ? issues.length : 0, earliestMismatch: earliestMismatch.slice(0, 10), earliestMismatchCount: earliestMismatch.length,
+        lateByReference: (lateRef ?? []).slice(0, 10), mapSolveMs: ms,
+      });
+    } catch (e) {
+      out({ check: 'live_unfamiliar_jira', run, sample: name, error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 200) });
+    }
+  }
+  // Confluence: the most recently modified real pages (not Impasse test pages).
+  try {
+    const ids = await site.recentPageIds(40);
+    const pages = [];
+    for (let i = 0; i < ids.length; i += 20) pages.push(...(await site.readPages(ids.slice(i, i + 20))));
+    let n = 0;
+    for (const page of pages) {
+      if (/\[Impasse test\]|^L\d+ |Impasse/i.test(page.title)) continue;
+      n += 1;
+      const r = mapReadings({ ...page, subjectKey: null }, allKeys);
+      const candidates = [...r.updates.map((/** @type {any} */ u) => ({ kind: u.commitment.kind, value: u.commitment.value, quote: u.commitment.source.quote, flags: u.commitment.flags ?? [], usable: true })),
+        ...r.attention.map((/** @type {any} */ a) => ({ kind: a.kind, value: null, quote: a.quote, flags: a.flags, usable: false }))];
+      // False-negative check: sentences that carry a date or a schedule word, which a human would read for rules.
+      const text = adfText(page.adf);
+      const sentences = text.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+      const dated = sentences.filter((x) => DATE_RE.test(x));
+      const worded = sentences.filter((x) => SCHEDULE_RE.test(x));
+      out({ check: 'live_unfamiliar_page_text', run, page: page.id, sentences: sentences.length, withDate: dated.length, withScheduleWord: worded.length,
+        datedExamples: dated.slice(0, 4).map((x) => x.slice(0, 120)), wordedExamples: worded.filter((x) => !DATE_RE.test(x)).slice(0, 3).map((x) => x.slice(0, 120)) });
+      out({ check: 'live_unfamiliar_page', run, page: page.id, chars: JSON.stringify(page.adf ?? '').length, candidates: candidates.length, usable: candidates.filter((c) => c.usable).length,
+        readings: candidates.slice(0, 8).map((c) => ({ kind: c.kind, value: c.value, flags: c.flags, quote: String(c.quote).slice(0, 110) })) });
+    }
+    out({ check: 'live_unfamiliar_pages', run, pagesRead: pages.length, pagesChecked: n });
+  } catch (e) {
+    out({ check: 'live_unfamiliar_pages', run, error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 200) });
+  }
 }
 
 /**

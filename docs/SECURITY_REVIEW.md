@@ -12,7 +12,15 @@ Scope: the code in this repository at the commit that adds this file, the develo
 
 Raw outputs: `docs/evidence/sast-2026-12-21/`.
 
-### OpenGrep triage
+### Fixed in this review
+
+- **Offline verifier accepted a receipt's own embedded key (CWE-347).**
+  - Before: without `--pubkey`, `tools/verify-receipt.mjs` checked the signature with the public key carried inside the receipt, reported integrity VALID and exited 0, with only a note on stderr. Anyone could forge a receipt by editing it, signing it with their own key and embedding that key.
+  - Now: without a pinned key the result is `UNPINNED` (exit 3), never VALID. Only a key from the Impasse admin page makes a receipt VALID.
+  - In-app verification was never affected: `verifySignature` uses only the installation keyring by kid, and ignores any key in the receipt.
+  - Tests: `test/open-verifier.test.js` covers a forged receipt (UNPINNED unpinned, INVALID against the installation key) and checks that the in-app verifier ignores the embedded key.
+
+## OpenGrep triage
 
 | Finding | Verdict | Evidence |
 |---|---|---|

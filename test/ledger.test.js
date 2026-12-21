@@ -172,21 +172,23 @@ test('seqlock snapshot: consistent details, STATE_CHANGING on persistent drift',
   await assert.rejects(snapshot(store, ['j:10101:est']), (e) => e.code === 'STATE_CHANGING');
 });
 
-test('capacity is enforced on measured serialized bytes (A6.4)', async () => {
+test('capacity is enforced on measured stored bytes, compressed head (A6.4, 2026-12-21)', async () => {
   const store = createMemoryStore();
   const events = [];
   const commitments = [];
-  let n = 0;
-  for (let t = 0; n < 6000; t++) {
+  // Summaries of 8 words from a 3,000-word vocabulary: compresses about like real summaries, far worse than templated ones.
+  let a = 7;
+  const rnd = () => ((a = (Math.imul(a, 1103515245) + 12345) >>> 0) / 4294967296);
+  const vocab = Array.from({ length: 3000 }, () => Array.from({ length: 3 + Math.floor(rnd() * 8) }, () => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(rnd() * 26)]).join(''));
+  const summary = () => Array.from({ length: 8 }, () => vocab[Math.floor(rnd() * vocab.length)]).join(' ');
+  for (let t = 0; t < 6000; t++) {
     const id = String(100000 + t);
-    events.push({ id: `e:${id}:s`, kind: 'start', task: id, lane: 'Engineering', label: `Issue ${id} with a typical summary length` }, { id: `e:${id}:f`, kind: 'finish', task: id, lane: 'Engineering', label: `Issue ${id}` });
+    events.push({ id: `e:${id}:s`, kind: 'start', task: id, lane: 'Engineering', label: summary() }, { id: `e:${id}:f`, kind: 'finish', task: id, lane: 'Engineering', label: summary() });
     commitments.push({ id: `j:${id}:due`, kind: 'DEADLINE', subject: { event: `e:${id}:f` }, value: '2027-06-01', strength: 'HARD', status: 'CONFIRMED', rev: 1, src: `i:${id}` });
     commitments.push({ id: `c:2934857${t}:3f2a1b4c-9d8e-4f7a-b6c5-${String(t).padStart(12, '0')}`, kind: 'PRECEDENCE', subject: { from: `e:${id}:f`, to: `e:${id}:s` }, value: -1, strength: 'NEGOTIABLE', flex: 3, cost: 1, status: 'CONFIRMED', rev: 1, src: `p:2934857${t}` });
-    n += 2;
   }
-  // find the largest prefix that fits
-  const { encodeModel } = await import('../src/store/ledger.js');
-  const fits = (k) => Buffer.byteLength(JSON.stringify({ version: 1, schemaVersion: 1, ...encodeModel({ events: events.slice(0, k), commitments: commitments.slice(0, k) }), graphHash: 'x'.repeat(64), updatedAt: 1e12 })) <= 200 * 1024;
+  const { headRecord, headLoad } = await import('../src/store/ledger.js');
+  const fits = (k) => headLoad(headRecord({ events: events.slice(0, k), commitments: commitments.slice(0, k) }, 1, 1e12)) <= 1;
   let lo = 0;
   let hi = commitments.length;
   while (lo < hi) {
@@ -194,10 +196,40 @@ test('capacity is enforced on measured serialized bytes (A6.4)', async () => {
     if (fits(mid)) lo = mid;
     else hi = mid - 1;
   }
-  console.log(`measured capacity: ${lo} commitments with ${lo} events (mixed Jira / Confluence ids)`);
-  assert.ok(lo >= 1000, 'documented floor: ≥ 1,000 commitments per installation');
+  console.log(`measured capacity: ${lo} commitments with ${lo} events (mixed Jira / Confluence ids, varied summaries)`);
+  assert.ok(lo >= 3000, 'documented floor: ≥ 3,000 commitments per installation (schema 1 held about 1,100)');
+  let over = lo + 1;
+  while (fits(over)) over++;
   await assert.rejects(
-    mutate(store, async () => ({ model: { events: events.slice(0, lo + 200), commitments: commitments.slice(0, lo + 200) }, ops: [], journal: { type: 'X', actor: 't' } }), { sleep: noSleep }),
+    mutate(store, async () => ({ model: { events: events.slice(0, over), commitments: commitments.slice(0, over) }, ops: [], journal: { type: 'X', actor: 't' } }), { sleep: noSleep }),
     (e) => e.code === 'CAPACITY',
   );
+  assert.equal((await readHead(store)).version, 0, 'refused write left nothing behind');
+});
+
+test('head schema 1 is still read; the next write stores schema 2 with the same graph hash (2026-12-21)', async () => {
+  const { encodeModel, headRecord } = await import('../src/store/ledger.js');
+  const { hashOf } = await import('../src/domain/canonical.js');
+  const store = createMemoryStore();
+  const model = { events: [{ id: 'e:1:s', kind: 'start', task: '1', label: 'A' }, { id: 'e:1:f', kind: 'finish', task: '1', label: 'A' }], commitments: [{ id: 'j:1:due', kind: 'DEADLINE', subject: { event: 'e:1:f' }, value: '2027-01-01', strength: 'HARD', status: 'CONFIRMED', rev: 1, src: 'i:1' }] };
+  const encoded = encodeModel(model);
+  await store.transact([{ op: 'set', entity: 'ledger', key: 'head', value: { version: 4, schemaVersion: 1, ...encoded, graphHash: hashOf(encoded), updatedAt: 1 }, cond: [] }]);
+  const old = await readHead(store);
+  assert.equal(old.version, 4);
+  assert.deepEqual(old.commitments.map((c) => c.id), ['j:1:due']);
+  await mutate(store, async (s) => ({ model: { events: s.events, commitments: s.commitments }, ops: [], journal: { type: 'X', actor: 't' } }), { sleep: noSleep });
+  const raw = await store.get('ledger', 'head');
+  assert.equal(raw.schemaVersion, 2);
+  assert.equal(raw.version, 5);
+  assert.equal(raw.graphHash, old.graphHash, 'hash is over the uncompressed model, unchanged by the encoding');
+  assert.equal(raw.graphHash, headRecord(model, 5, 2).record.graphHash);
+  // The fast path equals canonical JSON on a realistic model, including negative values, nulls, -0 and escapes.
+  const { generate } = await import('./generalization/generate.js');
+  const { mapIssues } = await import('../src/domain/sourcemap.js');
+  const ds = generate({ name: 'h', items: 120, projects: 3, seed: 31, promise: 'slack' });
+  const m = mapIssues(ds.issues, { startFieldId: ds.startFieldId });
+  const big = { events: [...m.events, { id: 'e:9:s', kind: 'start', task: '9', label: 'quote " back\\slash \u2028 é' }], commitments: [...m.updates.filter((u) => !u.absent).map((u) => ({ ...u.commitment, id: u.cid, rev: 1, src: null })), { id: 'c:x', kind: 'PRECEDENCE', subject: { from: 'e:9:s', to: 'e:9:s' }, value: -0, strength: 'HARD', status: 'CONFIRMED', rev: 2 }] };
+  assert.equal(headRecord(big, 1, 1).record.graphHash, hashOf(encodeModel(big)));
+  assert.throws(() => headRecord({ events: [], commitments: [{ ...big.commitments[0], value: 1.5 }] }, 1, 1), /safe integers/);
+  assert.deepEqual(await readHead(store).then((h) => h.commitments), old.commitments);
 });

@@ -7,8 +7,7 @@ import { ulid } from '../domain/ids.js';
 import { mapIssues, mapMacros, mapReadings, asOfDate } from '../domain/sourcemap.js';
 import { ImpasseError, TxnConflictError } from '../store/errors.js';
 import { applyUpdates, SYNC_BATCH_MAX } from './sync.js';
-import { readHead, encodeModel } from '../store/ledger.js';
-import { LIMITS, sizeOf } from '../store/entities.js';
+import { readHead, headRecord, headLoad } from '../store/ledger.js';
 import { getMany } from '../store/many.js';
 
 export const SCOPE_INDEX = 'scope-index';
@@ -142,19 +141,19 @@ export async function createScope(deps, principal, rawDef) {
 
 /**
  * The ledger head's size if these events and commitments were added, against its limit.
- * Exact for the encoding the ledger stores; a 5% margin covers revisions and concurrent writers.
+ * Exact for the encoding the ledger stores (compressed size and uncompressed bound); a 5% margin covers revisions and concurrent writers.
  * @param {any} store @param {any[]} events @param {any[]} updates
  */
 export async function projectedCapacity(store, events, updates) {
   const head = await readHead(store);
-  const size = (/** @type {any} */ m) => sizeOf({ version: head.version + 1, schemaVersion: 1, ...encodeModel(m), graphHash: 'x'.repeat(64), updatedAt: Date.now() });
+  const size = (/** @type {any} */ m) => headLoad(headRecord(m, head.version + 1, Date.now()));
   const ev = new Map(head.events.map((e) => [e.id, e]));
   for (const e of events) if (!ev.has(e.id)) ev.set(e.id, e);
   const cs = new Map(head.commitments.map((c) => [c.id, c]));
   for (const u of updates) if (!cs.has(u.cid)) cs.set(u.cid, { ...u.commitment, id: u.cid, rev: 1 });
   const used = size(head);
   const after = size({ events: [...ev.values()], commitments: [...cs.values()] });
-  return { usedPct: Math.ceil((100 * used) / LIMITS.headBytes), afterPct: Math.ceil((100 * after) / LIMITS.headBytes), fits: after <= LIMITS.headBytes * 0.95 };
+  return { usedPct: Math.ceil(100 * used), afterPct: Math.ceil(100 * after), fits: after <= 0.95 };
 }
 
 /**

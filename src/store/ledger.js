@@ -10,8 +10,9 @@
  *   - plus caller ops (proposal, receipt, job fence …)  (≤ 25 ops total)
  * Decisions read by key only (L5); index queries serve listings.
  */
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { getMany, BATCH_GET_MAX } from './many.js';
-import { hashOf } from '../domain/canonical.js';
+import { hashOf, sha256Hex } from '../domain/canonical.js';
 import { versionKey } from '../domain/ids.js';
 import { ImpasseError, TxnConflictError } from './errors.js';
 import { LIMITS, sizeOf } from './entities.js';
@@ -74,13 +75,63 @@ export function encodeModel(m) {
   };
 }
 
+/**
+ * canonicalize(encoded), computed with one JSON.stringify: the encoded model holds only
+ * arrays, strings, null and integers, keys in sorted order ("commitments" < "events"),
+ * for which canonical JSON and JSON.stringify agree (test/ledger.test.js checks this).
+ * Non-integer numbers are refused here exactly as canonicalize refuses them.
+ * @param {{events:any[][], commitments:any[][]}} encoded
+ */
+function canonicalModelJson(encoded) {
+  for (const rows of [encoded.commitments, encoded.events]) {
+    for (const row of rows) for (const x of row) if (typeof x === 'number' && !Number.isSafeInteger(x)) throw new TypeError('canonical JSON allows safe integers only');
+  }
+  return JSON.stringify({ commitments: encoded.commitments, events: encoded.events });
+}
+
+/**
+ * The stored head record (schema 2): the compact model as raw-deflate + base64 in
+ * the same single record, so capacity grows without changing the one-record CAS.
+ * graphHash is over the uncompressed model, exactly as in schema 1.
+ * @param {{events:EventDef[], commitments:HeadCommitment[]}} m @param {number} version @param {number} updatedAt
+ * @returns {{record: any, storedBytes: number, rawBytes: number}}
+ */
+export function headRecord(m, version, updatedAt) {
+  const encoded = encodeModel(m);
+  const json = canonicalModelJson(encoded);
+  const record = { version, schemaVersion: 2, z: deflateRawSync(Buffer.from(json, 'utf8'), { level: 6 }).toString('base64'), graphHash: sha256Hex(json), updatedAt };
+  lastInflated = { z: record.z, body: encoded };
+  return { record, storedBytes: sizeOf(record), rawBytes: Buffer.byteLength(json, 'utf8') };
+}
+
+/** Share of the head's capacity a stored head would use: the larger of its stored and uncompressed shares (0..1+). @param {{storedBytes:number, rawBytes:number}} h */
+export const headLoad = (h) => Math.max(h.storedBytes / LIMITS.headBytes, h.rawBytes / LIMITS.headRawBytes);
+
+/**
+ * Last decompressed head body, keyed by the exact compressed text: a hit means the
+ * stored bytes are identical, so the result is too. The tuples are only read (decode
+ * builds new objects), never handed out. Saves one inflate per read when a writer
+ * re-reads the head it just wrote (sync batches) or nothing changed in between.
+ * @type {{z:string, body:any}|null}
+ */
+let lastInflated = null;
+/** @param {string} z */
+function inflated(z) {
+  if (lastInflated?.z === z) return lastInflated.body;
+  const body = JSON.parse(inflateRawSync(Buffer.from(z, 'base64'), { maxOutputLength: 2 * LIMITS.headRawBytes }).toString('utf8'));
+  lastInflated = { z, body };
+  return body;
+}
+
 /** @param {any} raw @returns {LedgerState} */
 export function decodeHead(raw) {
   if (!raw) return { version: 0, events: [], commitments: [], graphHash: hashOf({ events: [], commitments: [] }), updatedAt: 0 };
+  // Schema 1 (plain tuples) is still read; every write stores schema 2.
+  const body = raw.schemaVersion === 2 ? inflated(raw.z) : raw;
   return {
     version: raw.version,
-    events: raw.events.map(decodeEvent),
-    commitments: raw.commitments.map(decodeCommitment),
+    events: body.events.map(decodeEvent),
+    commitments: body.commitments.map(decodeCommitment),
     graphHash: raw.graphHash,
     updatedAt: raw.updatedAt,
   };
@@ -182,12 +233,11 @@ export async function mutate(store, build, opts = {}) {
       }
     }
     const model = plan.model ?? { events: state.events, commitments: state.commitments };
-    const encoded = encodeModel(model);
     const version = state.version + 1;
-    const head = { version, schemaVersion: 1, ...encoded, graphHash: hashOf(encoded), updatedAt: now() };
-    const headBytes = sizeOf(head);
-    if (headBytes > LIMITS.headBytes) {
-      throw new ImpasseError('CAPACITY', 'This site has reached the ledger capacity of this version of Impasse.', { headBytes, limit: LIMITS.headBytes });
+    const built = headRecord(model, version, now());
+    const head = built.record;
+    if (headLoad(built) > 1) {
+      throw new ImpasseError('CAPACITY', 'This site has reached the ledger capacity of this version of Impasse.', { headBytes: built.storedBytes, rawBytes: built.rawBytes, limit: LIMITS.headBytes, rawLimit: LIMITS.headRawBytes });
     }
     const ops = plan.ops ?? [];
     assertDetailsMatch(state, model.commitments, ops);

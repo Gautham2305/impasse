@@ -183,29 +183,51 @@ test('as-of facts: unfinished work anchored to the discovery date turns an overd
   assert.equal(mapIssues(issues).updates.filter((u) => u.cid.startsWith('n:')).length, 0);
 });
 
-test('capacity: a scope that would overfill the site ledger is refused before anything is written (2026-12-21)', async () => {
-  const { createScope } = await import('../src/services/discover.js');
-  const { readHead } = await import('../src/store/ledger.js');
+test('capacity: a scope that would overfill the site ledger, or one person\'s share, is refused before anything is written (2026-12-21)', async () => {
+  const { createScope, SCOPE_INDEX, PERSON_SHARE_PCT } = await import('../src/services/discover.js');
+  const { readHead, headRecord } = await import('../src/store/ledger.js');
   const { createMemoryStore } = await import('../src/store/memory.js');
-  const store = createMemoryStore();
   let t = Date.UTC(2026, 11, 21, 13);
   const mk = (seed, items = 200) => {
     const ds = generate({ name: 'cap', items, projects: 4, seed, promise: 'slack' });
     for (const x of ds.issues) x.fields.status = { name: 'To Do', statusCategory: { key: 'new' } };
     return ds;
   };
-  const deps = (ds) => ({ store, now: () => (t += 1000), sleep: async () => {}, jira: { asUserSearch: async (_q, _f, max) => ds.issues.slice(0, max), asUserDateFields: async () => [{ id: ds.startFieldId, name: 'Start date' }] }, confluence: { asUserReadPages: async () => [] } });
-  const first = await createScope(deps(mk(4001)), 'u', { name: 'one', jql: 'x' });
-  assert.ok(first.counts.capacityAfterPct > 40 && first.counts.capacityAfterPct < 70, `one 200-issue scope: ${first.counts.capacityAfterPct}%`);
-  const before = await readHead(store);
-  // Another person's second large scope would overfill the site: refused up front.
-  await assert.rejects(createScope(deps(mk(4002)), 'v', { name: 'two', jql: 'x' }), (e) => e.code === 'CAPACITY' && /ledger to \d+%/.test(e.message) && /nothing was recorded/.test(e.message));
-  // The same person cannot take more than their share, even when the site has room.
-  await assert.rejects(createScope(deps(mk(4003, 60)), 'u', { name: 'three', jql: 'x' }), (e) => e.code === 'CAPACITY' && /One person can use at most 60%/.test(e.message));
-  const after = await readHead(store);
+  const deps = (store, ds) => ({ store, now: () => (t += 1000), sleep: async () => {}, jira: { asUserSearch: async (_q, _f, max) => ds.issues.slice(0, max), asUserDateFields: async () => [{ id: ds.startFieldId, name: 'Start date' }] }, confluence: { asUserReadPages: async () => [] } });
+  // Other people's commitments already in the head (ids moved out of the generator's range so nothing overlaps).
+  const prefill = async (store, items) => {
+    const ds = mk(4100, items);
+    const m = mapIssues(ds.issues, { startFieldId: ds.startFieldId });
+    const mv = (x) => (typeof x === 'string' ? x.replace(/(^|:)(\d+)(?=:|$)/g, (_, a, d) => `${a}9${d}`) : x);
+    const events = m.events.map((e) => ({ ...e, id: mv(e.id), task: mv(e.task) }));
+    const commitments = m.updates.filter((u) => !u.absent).map((u) => ({ ...u.commitment, id: mv(u.cid), subject: Object.fromEntries(Object.entries(u.commitment.subject).map(([k, v]) => [k, mv(v)])), rev: 1, src: null }));
+    await store.transact([{ op: 'set', entity: 'ledger', key: 'head', value: headRecord({ events, commitments }, 1, 1).record, cond: [] }]);
+  };
+
+  // Site nearly full: a 200-issue scope is refused up front and nothing is written.
+  const full = createMemoryStore();
+  await prefill(full, 1850);
+  const before = await readHead(full);
+  await assert.rejects(createScope(deps(full, mk(4002)), 'v', { name: 'two', jql: 'x' }), (e) => e.code === 'CAPACITY' && /ledger to \d+%/.test(e.message) && /nothing was recorded/.test(e.message));
+  const after = await readHead(full);
   assert.equal(after.version, before.version, 'no partial scope left behind');
   assert.equal(after.commitments.length, before.commitments.length);
-  // Someone else still can.
-  const other = await createScope(deps(mk(4004, 30)), 'v', { name: 'four', jql: 'x' });
+  // A smaller scope still fits.
+  const small = await createScope(deps(full, mk(4003, 20)), 'v', { name: 'small', jql: 'x' });
+  assert.ok(small.scopeId && small.counts.capacityAfterPct <= 95, `small scope fits: ${small.counts.capacityAfterPct}%`);
+
+  // One person near their share: refused even though the site has room; someone else is not.
+  const shared = createMemoryStore();
+  const first = await createScope(deps(shared, mk(4001)), 'u', { name: 'one', jql: 'x' });
+  assert.ok(first.counts.capacityAfterPct > 4 && first.counts.capacityAfterPct < 20, `one 200-issue scope: ${first.counts.capacityAfterPct}%`);
+  const idx = await shared.get('settings', SCOPE_INDEX);
+  await shared.transact([
+    { op: 'set', entity: 'scope', key: 'scope:EARLIER', value: { id: 'scope:EARLIER', rev: 1, ownerId: 'u', addedPct: PERSON_SHARE_PCT - 5 }, cond: [] },
+    { op: 'set', entity: 'settings', key: SCOPE_INDEX, value: { version: idx.version + 1, ids: [...idx.ids, 'scope:EARLIER'].sort() }, cond: [] },
+  ]);
+  const v0 = (await readHead(shared)).version;
+  await assert.rejects(createScope(deps(shared, mk(4004)), 'u', { name: 'three', jql: 'x' }), (e) => e.code === 'CAPACITY' && /One person can use at most 60%/.test(e.message));
+  assert.equal((await readHead(shared)).version, v0, 'nothing recorded');
+  const other = await createScope(deps(shared, mk(4005)), 'w', { name: 'four', jql: 'x' });
   assert.ok(other.scopeId);
 });

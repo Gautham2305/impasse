@@ -63,3 +63,40 @@ test('open verifier CLI: exit 0 for a valid pinned receipt, 1 when tampered', as
   writeFileSync(join(dir, 't.json'), JSON.stringify(t));
   assert.throws(() => execFileSync(process.execPath, ['tools/verify-receipt.mjs', join(dir, 't.json'), '--pubkey', r.publicKey], { stdio: 'pipe' }), (e) => e.status === 1);
 });
+
+test('open verifier: a forged receipt carrying its own key is never VALID; only a pinned trusted key makes a receipt VALID (2026-12-21)', async () => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const real = await realReceipt();
+  // Forger: edits the body, re-hashes, signs with a fresh key and embeds that key.
+  const forged = structuredClone(real);
+  forged.body.id = `${forged.body.id}-forged`;
+  const f = rehash(forged);
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  f.publicKey = publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+  f.signature = sign(null, Buffer.from(f.contentHash, 'utf8'), privateKey).toString('base64');
+  const unpinned = verifyReceipt(f);
+  assert.equal(unpinned.integrity, 'UNPINNED', 'a self-carried key proves nothing');
+  assert.match(unpinned.problems.join(' '), /pass --pubkey/);
+  assert.equal(verifyReceipt(f, real.publicKey).integrity, 'INVALID', 'against the installation key the forgery fails');
+  // The genuine receipt without a pinned key is not VALID either, and is VALID once pinned.
+  assert.equal(verifyReceipt(real).integrity, 'UNPINNED');
+  assert.equal(verifyReceipt(real, real.publicKey).integrity, 'VALID');
+  // CLI: exit 3 unpinned, 0 pinned.
+  const dir = mkdtempSync(join(tmpdir(), 'impasse-rcpt-'));
+  writeFileSync(join(dir, 'f.json'), JSON.stringify(f));
+  assert.throws(() => execFileSync(process.execPath, ['tools/verify-receipt.mjs', join(dir, 'f.json')], { stdio: 'pipe' }), (e) => e.status === 3);
+  assert.throws(() => execFileSync(process.execPath, ['tools/verify-receipt.mjs', join(dir, 'f.json'), '--pubkey', real.publicKey], { stdio: 'pipe' }), (e) => e.status === 1);
+});
+
+test('in-app verification trusts only the installation keyring, never a key carried by the receipt (2026-12-21)', async () => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { verifySignature } = await import('../src/services/keyring.js');
+  const w = world();
+  await negotiationChecks((p) => w.deps(p));
+  const real = (await getReceipt(w.deps('sample-legal'), 'sample-legal', w.store.dump('receipt')[0].key)).export;
+  assert.equal((await verifySignature(w.store, real)).ok, true);
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const forged = { ...real, publicKey: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'), signature: sign(null, Buffer.from(real.contentHash, 'utf8'), privateKey).toString('base64') };
+  assert.deepEqual(await verifySignature(w.store, forged), { ok: false, reason: 'BAD_SIGNATURE' }, 'the embedded key is ignored');
+  assert.equal((await verifySignature(w.store, { ...forged, kid: 'k-unknown' })).reason, 'UNKNOWN_KEY');
+});

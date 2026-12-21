@@ -29,6 +29,10 @@ export const LIMITS = Object.freeze({
   forgeTxnOps: 25,
   forgeKeyChars: 500,
   headBytes: 200 * 1024,
+  // Uncompressed model bound. Creating a 200-issue scope is synchronous (UI resolver, 25 s limit);
+  // measured on Forge (2026-12-21, CPU only): 7.1 s at 1,600 issues, 12.6 s at 2,400. This bound
+  // stops near 1,650 issues so the slowest scope stays far from the limit once storage I/O is added.
+  headRawBytes: 900 * 1024,
   recordBytes: 230 * 1024,
   txnBytes: 3.5 * 1024 * 1024,
 });

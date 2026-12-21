@@ -59,6 +59,7 @@ Deploy with the Forge CLI: `forge deploy -e <environment>`, then `forge install`
 
 ```
 node tools/verify-receipt.mjs receipt.json --pubkey <key from the Impasse admin page>
+# without --pubkey the result is UNPINNED (exit 3): a key carried by the receipt proves nothing
 ```
 
 It checks the signature and re-checks the agreed schedule against every listed commitment. It does not check whether sources changed since.

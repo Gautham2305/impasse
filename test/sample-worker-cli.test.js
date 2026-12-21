@@ -54,7 +54,7 @@ test('jobs of an unknown type, or for a receipt that is gone, finish without doi
   assert.equal((await w.store.get('job', 'x:1')).state, 'SUCCEEDED');
 });
 
-test('the offline verifier exits 0 for a real receipt, 1 for tampering or a different pinned key, 2 without a file', async () => {
+test('the offline verifier exits 0 for a real receipt with its pinned key, 3 unpinned, 1 for tampering or a different pinned key, 2 without a file', async () => {
   const w = world();
   await seedAtlas(w);
   const p = await propose(w.deps('sample-sales'), 'sample-sales', { scopeId: 'scope:atlas', changes: [{ op: 'edit', cid: 'c:sample-legal:policy', value: 7 }, { op: 'edit', cid: 'jl:sample-2', value: -2 }] });
@@ -75,7 +75,7 @@ test('the offline verifier exits 0 for a real receipt, 1 for tampering or a diff
     }
   };
   const good = file('good.json', exported);
-  assert.equal(run(good), 0);
+  assert.equal(run(good), 3, 'without a pinned key the receipt is not verified (2026-12-21)');
   assert.equal(run(good, '--pubkey', exported.publicKey), 0);
   const other = generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
   assert.equal(run(good, '--pubkey', other), 1);

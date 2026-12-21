@@ -205,6 +205,44 @@ export async function asAppAssign(key, accountId) {
   return res.status;
 }
 
+/** Project type of a project (read only): {style, simplified}. @param {string} key */
+export async function asAppProjectStyle(key) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/project/${key}`, { headers: { Accept: 'application/json' } });
+  const p = await json(res, 'PROJECT');
+  return { style: String(p.style ?? ''), simplified: p.simplified === true, projectTypeKey: String(p.projectTypeKey ?? '') };
+}
+
+/** Ids of the most recently modified current pages the app can read (read only). @param {number} limit */
+export async function asAppRecentPageIds(limit) {
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages?limit=${String(Math.min(50, limit))}&sort=-modified-date&status=current`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'PAGES');
+  return (body.results ?? []).map((/** @type {any} */ x) => String(x.id));
+}
+
+/** Transitions offered on a test issue: [{id, to, category}]. @param {string} key */
+export async function asAppTransitions(key) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/transitions`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'TRANSITIONS');
+  return (body.transitions ?? []).map((/** @type {any} */ t) => ({ id: String(t.id), to: String(t.to?.name ?? ''), category: String(t.to?.statusCategory?.key ?? '') }));
+}
+
+/** Move a test issue through one transition. @param {string} key @param {string} transitionId */
+export async function asAppTransition(key, transitionId) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/transitions`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ transition: { id: transitionId } }) });
+  return res.status;
+}
+
+/** Status of a test issue and whether the app's own account may edit it (Jira's answer). @param {string} key */
+export async function asAppEditState(key) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=status`, { headers: { Accept: 'application/json' } });
+  const issue = await json(res, 'ISSUE');
+  const f = issue.fields ?? {};
+  const id = String(issue.id ?? '');
+  const p = await api.asApp().requestJira(route`/rest/api/3/mypermissions?issueId=${id}&permissions=EDIT_ISSUES,BROWSE_PROJECTS`, { headers: { Accept: 'application/json' } });
+  const perms = (await json(p, 'PERMISSIONS')).permissions ?? {};
+  return { status: String(f.status?.name ?? ''), category: String(f.status?.statusCategory?.key ?? ''), canEdit: perms.EDIT_ISSUES?.havePermission === true, canBrowse: perms.BROWSE_PROJECTS?.havePermission === true };
+}
+
 /** Creator and reporter account ids of an issue (never logged). @param {string} key */
 export async function asAppPeopleOf(key) {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=creator,reporter,assignee,timetracking,duedate`, { headers: { Accept: 'application/json' } });
