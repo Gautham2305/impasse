@@ -135,3 +135,15 @@ test('periods inside dates and month abbreviations do not split a sentence', () 
   const { candidates } = extractReadings('Ship OPS-4 by Sep. 30, 2027. Start OPS-5 after 2027-10-01. Version 2.0 is out.');
   assert.deepEqual(candidates.map((c) => [c.value, c.quote]), [['2027-09-30', 'Ship OPS-4 by Sep. 30, 2027.'], ['2027-10-02', 'Start OPS-5 after 2027-10-01.']]);
 });
+
+test('negated date words never become the opposite bound (generalization finding 2026-12-21)', () => {
+  const read = (t) => one(t).map((c) => [c.kind, c.value]);
+  assert.deepEqual(read('Work on OPS-1 can begin not before 2027-05-03.'), [['RELEASE', '2027-05-03']]);
+  assert.deepEqual(read('OPS-1 cannot start before 2027-05-03.'), [['RELEASE', '2027-05-03']]);
+  assert.deepEqual(read("OPS-1 can't begin until May 3, 2027."), [['RELEASE', '2027-05-03']]);
+  assert.deepEqual(read('Deliver OPS-1 not later than 2027-05-03.'), [['DEADLINE', '2027-05-03']]);
+  assert.deepEqual(read('OPS-1 must not ship after 2027-05-03.'), []);
+  assert.deepEqual(read('OPS-1 must never be released before 2027-05-03.'), []);
+  assert.deepEqual(read('Ship OPS-1 by 2027-05-03.'), [['DEADLINE', '2027-05-03']]);
+  assert.deepEqual(read('Start OPS-1 after 2027-05-03.'), [['RELEASE', '2027-05-04']]);
+});

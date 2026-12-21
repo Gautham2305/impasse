@@ -87,7 +87,7 @@ export function mapIssues(issues, opts = {}) {
       else invalid.push({ ref: `${i.key}:estimate`, reason: 'INVALID_NUMBER', src: `i:${id}` });
     } else updates.push({ cid: `j:${id}:est`, absent: true });
     for (const l of f.issuelinks ?? []) {
-      if (String(l?.type?.name ?? '').toLowerCase() !== 'blocks' || seenLinks.has(String(l.id))) continue;
+      if (!isBlocksType(l?.type) || seenLinks.has(String(l.id))) continue;
       const other = l.outwardIssue ?? l.inwardIssue;
       if (!other || !ids.has(String(other.id))) continue; // outside the scope: not a commitment here
       seenLinks.add(String(l.id));
@@ -110,6 +110,13 @@ export function mapIssues(issues, opts = {}) {
   }
   return { events, updates, invalid, keyToId };
 }
+
+/**
+ * Jira's dependency link type. Sites may rename "Blocks", so the outward
+ * description ("blocks") identifies it as well as the name.
+ * @param {any} type
+ */
+export const isBlocksType = (type) => String(type?.name ?? '').trim().toLowerCase() === 'blocks' || String(type?.outward ?? '').trim().toLowerCase() === 'blocks';
 
 /** Walk ADF and yield nodes. @param {any} node @param {(n:any)=>void} fn */
 function walk(node, fn) {

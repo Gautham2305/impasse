@@ -86,3 +86,15 @@ test('text readings: unconfirmed, quote + context fingerprints, unresolved ones 
   assert.equal(r2.updates[0].fingerprint, u.fingerprint);
   assert.notEqual(r2.updates[0].contextHash, u.contextHash);
 });
+
+test('a renamed Blocks link type is still a dependency; other types are not (generalization finding 2026-12-21)', () => {
+  const linked = (type) => mapIssues([
+    issue('1', 'A-1', { issuelinks: [{ id: '9', type, outwardIssue: { id: '2', key: 'A-2' } }] }),
+    issue('2', 'A-2', { issuelinks: [{ id: '9', type, inwardIssue: { id: '1', key: 'A-1' } }] }),
+  ]).updates.filter((u) => u.cid === 'jl:9' && !u.absent);
+  assert.equal(linked({ name: 'Dependency', inward: 'is blocked by', outward: 'blocks' }).length, 1);
+  assert.deepEqual(linked({ name: 'Dependency', inward: 'is blocked by', outward: 'blocks' })[0].commitment.subject, { from: 'e:1:f', to: 'e:2:s' });
+  assert.equal(linked({ name: 'Blocks' }).length, 1);
+  assert.equal(linked({ name: 'Relates', inward: 'relates to', outward: 'relates to' }).length, 0);
+  assert.equal(linked({ name: 'Cloners', inward: 'is cloned by', outward: 'clones' }).length, 0);
+});

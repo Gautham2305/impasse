@@ -102,6 +102,11 @@ export function normalizeText(text) {
 const COUNT = '(\\d{1,4}|(?:twenty|thirty|forty|fifty|sixty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)';
 const DATE = '(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4}|[A-Za-z]{3,9}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]{3,9}\\.?,?\\s+\\d{4})';
 const MONTH_ABBR = /\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)$/i;
+// A date word under a nearby negation ("cannot start before D", "must not ship after D")
+// means the opposite bound, so the plain patterns must not read it. The explicit
+// negated start forms are read as releases below; any other negated sentence yields
+// no reading rather than a wrong one.
+const NEGATED = "(?<!\\b(?:not|cannot|can't|never|nor)\\s+(?:[\\w-]+\\s+){0,2})";
 const ISSUE_KEY = /\b([A-Z][A-Z0-9_]{1,9}-\d{1,7})\b/g;
 
 const PATTERNS = [
@@ -109,8 +114,11 @@ const PATTERNS = [
     kind: 'PRECEDENCE',
     re: new RegExp(`\\b(?:at least|a minimum of|minimum of|no less than|not less than|requires?|needs?|takes?)\\s+${COUNT}\\s+(calendar\\s+|business\\s+|working\\s+)?days?\\s+(?:after|following|from)\\b`, 'gi'),
   },
-  { kind: 'DEADLINE', re: new RegExp(`\\b(no later than|on or before|by|before)\\s+${DATE}`, 'gi') },
-  { kind: 'RELEASE', re: new RegExp(`\\b(no earlier than|not before|on or after|after|starting)\\s+${DATE}`, 'gi') },
+  { kind: 'DEADLINE', re: new RegExp(`\\b(no later than|not later than|on or before|${NEGATED}(?:by|before))\\s+${DATE}`, 'gi') },
+  {
+    kind: 'RELEASE',
+    re: new RegExp(`\\b(no earlier than|not before|on or after|${NEGATED}(?:after|starting)|(?:cannot|can't|can not|may not|must not|will not|won't)\\s+(?:start|begin)\\s+(?:before|until))\\s+${DATE}`, 'gi'),
+  },
 ];
 
 /**
