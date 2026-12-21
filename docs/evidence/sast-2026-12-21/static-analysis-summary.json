@@ -1,0 +1,28 @@
+{
+  "overall": "completed",
+  "project": "/d/Codegeist/impasse",
+  "artifacts_dir": "/d/Codegeist/impasse/security-audit-artifacts",
+  "tools": {
+    "fsrt": {
+      "status": "completed",
+      "detail": "",
+      "release": "v0.1.1",
+      "findings": 0,
+      "report": "fsrt/report.json",
+      "log": "fsrt/fsrt.log"
+    },
+    "opengrep": {
+      "status": "completed",
+      "detail": "",
+      "version": "1.16.2",
+      "rules_dir": "~/.claude/skills/forge-security-review/assets/opengrep-rules",
+      "findings": 2,
+      "error_findings": 1,
+      "warning_findings": 1,
+      "file_errors": 0,
+      "json": "opengrep/results.json",
+      "sarif": "opengrep/results.sarif",
+      "log": "opengrep/opengrep.log"
+    }
+  }
+}
