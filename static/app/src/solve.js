@@ -1,11 +1,11 @@
 // Live what-if in the browser, on the caller-visible model only (rule D0).
-import { compile, withRelaxation } from '../../../src/domain/compile.js';
+import { compile, withRelaxation, relaxedValue } from '../../../src/domain/compile.js';
 import { analyze } from '../../../src/domain/solver.js';
 import { summarize, statement } from '../../../src/domain/explain.js';
 import { canvasData } from '../../../src/domain/canvas.js';
 import { parseDate, labelDate } from '../../../src/domain/dates.js';
 
-export { parseDate, labelDate };
+export { parseDate, labelDate, relaxedValue };
 
 export function compileModel(model) {
   return compile(model);

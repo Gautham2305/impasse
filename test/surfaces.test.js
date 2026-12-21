@@ -28,3 +28,31 @@ test('macro status: unknown instance is not recorded; bad page id rejected', asy
   assert.equal((await macroStatus(w.deps('viewer'), 'viewer', { pageId: 'x', localId: 'a' })).recorded, false);
   assert.match(macroCid('9001', 'abc'), /^c:9001:[0-9a-f]{12}$/);
 });
+
+test('issue panel approvals carry the state, whether the caller may approve, and the consequence (2026-12-22)', async () => {
+  const { propose } = await import('../src/services/negotiation.js');
+  const w = world();
+  await seedAtlas(w);
+  const p = await propose(w.deps('sample-sales'), 'sample-sales', { changes: [{ op: 'edit', cid: 'c:sample-legal:policy', value: 7 }, { op: 'edit', cid: 'jl:sample-2', value: -2 }] });
+  const r = await issueCommitments(w.deps('sample-legal'), 'sample-legal', '10107');
+  const a = r.approvals.find((x) => x.proposalId === p.proposalId);
+  assert.ok(a, 'the owner sees the proposal on the work item');
+  assert.equal(a.state, 'PENDING_APPROVAL');
+  assert.equal(a.canApprove, true);
+  assert.equal(a.cannotApproveReason, null);
+  assert.equal(a.preview.feasibility, 'HOLDS');
+  assert.ok(r.commitments.every((c) => typeof c.flex === 'number'));
+});
+
+test('issue panel never offers a blind approval (2026-12-22)', async () => {
+  const { propose } = await import('../src/services/negotiation.js');
+  // sample-legal can no longer view the page holding the commitment they own.
+  const w = world({ hidden: { 'sample-legal': new Set(['p:9001']) } });
+  await seedAtlas(w);
+  await propose(w.deps('sample-sales'), 'sample-sales', { changes: [{ op: 'edit', cid: 'c:sample-legal:policy', value: 7 }, { op: 'edit', cid: 'jl:sample-2', value: -2 }] });
+  const r = await issueCommitments(w.deps('sample-legal'), 'sample-legal', '10107');
+  for (const a of r.approvals) {
+    assert.equal(a.canApprove, false);
+    assert.equal(a.bindingHash, null, 'no binding to approve with');
+  }
+});

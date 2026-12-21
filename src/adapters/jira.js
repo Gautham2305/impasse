@@ -208,3 +208,23 @@ export async function asAppIssueIdForKey(key) {
   const body = await json(res, 'ISSUE');
   return body?.id ? String(body.id) : null;
 }
+
+// ---- Source pickers for guided analysis creation (as the user; read-only) -------------
+
+/** Projects the user can browse whose key or name matches. @param {string} query */
+export async function asUserFindProjects(query) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/project/search?query=${query}&maxResults=20&orderBy=name&action=browse`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'PROJECTS');
+  return (body.values ?? []).map((/** @type {any} */ p) => ({ key: String(p.key ?? ''), name: String(p.name ?? '') }));
+}
+
+/** Issue picker suggestions (Jira applies the user's permissions). @param {string} query */
+export async function asUserFindIssues(query) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/picker?query=${query}&showSubTasks=true&showSubTaskParent=true`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'PICKER');
+  const out = [];
+  for (const section of body.sections ?? []) {
+    for (const i of section.issues ?? []) out.push({ key: String(i.key ?? ''), summary: String(i.summaryText ?? '') });
+  }
+  return out;
+}

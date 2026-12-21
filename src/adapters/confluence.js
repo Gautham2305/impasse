@@ -48,3 +48,33 @@ export async function asUserReadPages(ids) {
 export async function asAppReadPages(ids) {
   return Promise.all(safePageIds(ids).slice(0, 20).map((id) => readPage(api.asApp(), id)));
 }
+
+// ---- Source pickers for guided analysis creation (as the user; read-only) -------------
+// Full-text search needs the search:confluence scope, which Impasse does not request:
+// pages are found by exact title, or among the user's recently updated visible pages.
+
+/** @param {any} p */
+const pageRow = (p) => ({ id: String(p.id), title: String(p.title ?? ''), spaceId: p.spaceId == null ? null : String(p.spaceId) });
+
+/** Pages the user can view whose title is exactly this. @param {string} title */
+export async function asUserPagesTitled(title) {
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages?title=${title}&status=current&limit=10`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'PAGES');
+  return (body.results ?? []).map(pageRow);
+}
+
+/** The user's most recently modified visible pages (bounded). */
+export async function asUserRecentPages() {
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages?sort=-modified-date&status=current&limit=100`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'PAGES');
+  return (body.results ?? []).map(pageRow);
+}
+
+/** Titles of these pages, for those the user can view. @param {string[]} ids */
+export async function asUserPageTitles(ids) {
+  const clean = safePageIds(ids).slice(0, 20);
+  if (!clean.length) return [];
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages?id=${clean.join(',')}&limit=20`, { headers: { Accept: 'application/json' } });
+  const body = await json(res, 'PAGES');
+  return (body.results ?? []).map(pageRow);
+}

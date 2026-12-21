@@ -52,11 +52,11 @@ export async function issueCommitments(deps, who, issueId) {
   const g = compile(vm.model);
   const commitments = mine.map((/** @type {any} */ c) => {
     const e = g.edges.find((/** @type {any} */ x) => x.cid === c.id);
-    return { cid: c.id, text: e ? statement(g, e) : c.id, strength: c.strength, status: c.status };
+    return { cid: c.id, text: e ? statement(g, e) : c.id, strength: c.strength, flex: c.flex ?? 0, status: c.status };
   });
   const cids = new Set(mine.map((/** @type {any} */ c) => c.id));
   const approvals = (await inbox(deps, who))
     .filter((/** @type {any} */ a) => a.changes.some((/** @type {any} */ ch) => cids.has(ch.cid)))
-    .map((/** @type {any} */ a) => ({ proposalId: a.proposalId, revision: a.revision, changes: a.changes, bindingHash: a.bindingHash, bindingCode: a.bindingCode, notice: a.notice, includesChangesYouCannotView: a.includesChangesYouCannotView }));
+    .map((/** @type {any} */ a) => ({ proposalId: a.proposalId, revision: a.revision, state: a.state, changes: a.changes, bindingHash: a.bindingHash, bindingCode: a.bindingCode, notice: a.notice, includesChangesYouCannotView: a.includesChangesYouCannotView, canApprove: a.canApprove, cannotApproveReason: a.cannotApproveReason ?? null, preview: a.preview ? { feasibility: a.preview.feasibility, headline: a.preview.headline } : null }));
   return { commitments, scopes: cids.size ? await scopesWith(deps, who, cids) : [], approvals, ...CALLER_VISIBLE };
 }

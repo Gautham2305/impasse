@@ -41,11 +41,10 @@ export default function Unreadable() {
   };
 
   return (
-    <section className="panel">
-      <h2>Unreadable sources</h2>
-      <p className="subtle">A commitment whose source cannot be read blocks acceptance.</p>
+    <div className="disclosure-body">
+      <p className="subtle">If a Jira work item or Confluence page behind one of your commitments was deleted and Impasse missed it, that commitment blocks every agreement it is part of. Check for yours and release them.</p>
       {error && <div className="banner error" role="alert">{error}</div>}
-      <button type="button" className="btn subtle-btn" disabled={busy} onClick={load}>Check yours</button>
+      <button type="button" className="btn subtle-btn" disabled={busy} onClick={load}>Check my commitments</button>
       {items?.length === 0 && <p className="empty">None of yours.</p>}
       <ul className="owned">
         {items?.map((c) => (
@@ -56,6 +55,6 @@ export default function Unreadable() {
           </li>
         ))}
       </ul>
-    </section>
+    </div>
   );
 }

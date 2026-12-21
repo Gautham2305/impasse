@@ -61,7 +61,7 @@ export function buildManifest({ appId, harness = false, confluenceTestData = fal
         response: { type: 'static', outputs: [{ key: 'accepted', statusCode: 202, contentType: 'text/plain', body: 'accepted' }, { key: 'not-found', statusCode: 404, contentType: 'text/plain', body: 'Not found' }] },
       }] } : {}),
       // Main page: Custom UI, static CSS + design tokens only (no unsafe-inline; S5).
-      'jira:globalPage': [{ key: 'impasse-home', resource: 'main', resolver: { function: 'fn-resolver' }, title: 'Impasse' }],
+      'jira:globalPage': [{ key: 'impasse-home', resource: 'main', resolver: { function: 'fn-resolver' }, title: 'Impasse', icon: 'resource:main;mark.svg' }],
       // Small surfaces: UI Kit (native components).
       'jira:issuePanel': [{ key: 'impasse-issue-panel', resource: 'issue-panel', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Commitments', icon: 'resource:main;mark.svg' }],
       'jira:adminPage': [{ key: 'impasse-admin', resource: 'admin', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Impasse' }],

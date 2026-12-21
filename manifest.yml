@@ -280,6 +280,7 @@ modules:
       resolver:
         function: "fn-resolver"
       title: "Impasse"
+      icon: "resource:main;mark.svg"
   jira:issuePanel:
     - key: "impasse-issue-panel"
       resource: "issue-panel"

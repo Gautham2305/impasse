@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, DynamicTable, Heading, Inline, Lozenge, SectionMessage, Spinner, Stack, Text } from '@forge/react';
+import ForgeReconciler, { Button, CodeBlock, DynamicTable, Heading, Inline, Lozenge, SectionMessage, Spinner, Stack, Text } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 const usd = (micros) => `$${(Number(micros || 0) / 1e6).toFixed(4)}`;
@@ -29,11 +29,18 @@ function App() {
 
       <Stack space="space.100">
         <Heading size="small">Receipt signing keys</Heading>
+        <Text>Receipts are signed with this site's key. To check a receipt outside Impasse, give the verifier the public key below: a signature alone proves a receipt is intact, not that this site issued it.</Text>
         <DynamicTable
           head={{ cells: [{ key: 'kid', content: 'Key id' }, { key: 'state', content: 'State' }, { key: 'alg', content: 'Algorithm' }] }}
           rows={(d.keys ?? []).map((k) => ({ key: k.kid, cells: [{ key: 'kid', content: k.kid }, { key: 'state', content: <Lozenge appearance={k.active ? 'success' : 'default'}>{k.active ? 'Active' : k.revokedAt ? 'Revoked' : 'Retired'}</Lozenge> }, { key: 'alg', content: k.alg }] }))}
           emptyView={<Text>No key yet. One is created when the first receipt is issued.</Text>}
         />
+        {(d.keys ?? []).filter((k) => k.publicKey && !k.revokedAt).map((k) => (
+          <Stack key={k.kid} space="space.050">
+            <Text>{k.active ? 'Active' : 'Retired'} key {k.kid}: public key (base64 SPKI) for tools/verify-receipt.mjs --pubkey{k.active ? '' : '. Receipts signed before the last rotation use this one.'}</Text>
+            <CodeBlock language="text" text={k.publicKey} showLineNumbers={false} />
+          </Stack>
+        ))}
         <Inline><Button onClick={() => act('admin-rotate-key', {}, 'Key rotated. Earlier receipts still verify with retired keys.')}>Rotate key</Button></Inline>
       </Stack>
 

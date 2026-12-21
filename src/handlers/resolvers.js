@@ -11,7 +11,8 @@ import { makeDeps, accountIdOf, log } from './deps.js';
 import { ImpasseError } from '../store/errors.js';
 import { needsConsent } from '../authz/oracle.js';
 import { discoverPreview, createScope } from '../services/discover.js';
-import { scopeStatus } from '../services/status.js';
+import { scopeStatus, analysesOverview } from '../services/status.js';
+import { findProjects, findIssues, findPages, pageTitles } from '../services/pickers.js';
 import { pollOnOpen } from '../services/worker.js';
 import { approvalView, withdraw, propose } from '../services/negotiation.js';
 import { relaxedValue } from '../domain/compile.js';
@@ -64,6 +65,12 @@ ui('discover-preview', async (d, _who, i) => {
   return { counts: p.counts, projects: p.projects, attention: p.attention.slice(0, 20), invalid: p.invalid.slice(0, 20) };
 });
 ui('create-scope', async (d, who, i) => createScope(d, who, i));
+// Home page and guided creation. Pickers are read-only and as the user (see services/pickers.js).
+ui('analyses', async (d, who) => analysesOverview(d, who));
+ui('find-projects', async (d, _who, i) => findProjects(d.pickers, i.query));
+ui('find-issues', async (d, _who, i) => findIssues(d.pickers, i.query));
+ui('find-pages', async (d, _who, i) => findPages(d.pickers, i.query));
+ui('page-titles', async (d, _who, i) => pageTitles(d.pickers, i.ids));
 /** Turn what-if lever positions into a proposal (values computed server-side from visible commitments). */
 ui('propose-relax', async (d, who, i) => {
   const relax = i.relax && typeof i.relax === 'object' ? i.relax : {};

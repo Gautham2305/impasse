@@ -4,8 +4,8 @@ import { Queue } from '@forge/events';
 import { createForgeStore } from '../store/forge.js';
 import { createOracle } from '../authz/oracle.js';
 import { liveBackend } from '../authz/live.js';
-import { asUserResolveKeys, asUserSearch, asUserDateFields, asUserIsAdmin } from '../adapters/jira.js';
-import { asUserReadPages } from '../adapters/confluence.js';
+import { asUserResolveKeys, asUserSearch, asUserDateFields, asUserIsAdmin, asUserFindProjects, asUserFindIssues } from '../adapters/jira.js';
+import { asUserReadPages, asUserPagesTitled, asUserRecentPages, asUserPageTitles } from '../adapters/confluence.js';
 import { refreshSources } from '../services/fingerprint.js';
 
 /** Structured logs: ids and codes only (no bodies, quotes, tokens or emails). @param {Record<string, unknown>} o */
@@ -29,6 +29,8 @@ export function makeDeps({ accountId, channel }) {
     jira: { asUserSearch, asUserDateFields },
     confluence: { asUserReadPages },
     isAdmin: asUserIsAdmin,
+    // Read-only, as the user: source pickers for guided analysis creation.
+    pickers: { findProjects: asUserFindProjects, findIssues: asUserFindIssues, pagesTitled: asUserPagesTitled, recentPages: asUserRecentPages, pageTitles: asUserPageTitles },
     refreshSources: async (/** @type {string[]} */ cids) => {
       return refreshSources(base, cids);
     },

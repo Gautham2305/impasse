@@ -15,16 +15,16 @@ function LeverForm({ c, busy, onSave }) {
       onSubmit={(e) => { e.preventDefault(); onSave(negotiable ? { strength, flex: Number(flex), cost: Number(cost) } : { strength }); }}
     >
       <label>
-        Strength
+        Flexibility
         <select value={strength} onChange={(e) => setStrength(e.target.value)}>
-          <option value="HARD">Hard</option>
+          <option value="HARD">Fixed</option>
           <option value="NEGOTIABLE">Negotiable</option>
         </select>
       </label>
       {negotiable && (
         <>
           <label>Can move by (days)<input type="number" min="1" max="365" step="1" value={flex} onChange={(e) => setFlex(e.target.value)} required /></label>
-          <label>Cost per day (1 to 100)<input type="number" min="1" max="100" step="1" value={cost} onChange={(e) => setCost(e.target.value)} required /></label>
+          <label>Cost per day moved (1 to 100)<input type="number" min="1" max="100" step="1" value={cost} onChange={(e) => setCost(e.target.value)} required /></label>
         </>
       )}
       <button type="submit" className="btn subtle-btn" disabled={busy}>Save</button>
@@ -52,8 +52,9 @@ export default function OwnerPanel({ commitments, attention, describe, onChanged
   };
 
   return (
-    <section className="panel">
-      <h2>Your commitments</h2>
+    <section className="block" aria-labelledby="own-title">
+      <h2 id="own-title">Your commitments</h2>
+      <p className="block-intro">Commitments you own in this analysis. Confirm readings from page text, say how far a commitment can move, or mark a date as the promise.</p>
       {mine.length === 0 && <p className="subtle">You don't own any commitments you can view in this scope.</p>}
       <ul className="owned">
         {mine.map((c) => {

@@ -43,6 +43,30 @@ export async function listScopes(deps, principal) {
 }
 
 /**
+ * Saved analyses for the home page: the scopes listScopes returns, with the context
+ * a viewer can already see. A scope is listed only when the caller can browse every
+ * project and view every page in it, so its project keys and page count reveal
+ * nothing new. No verdict here: the page asks for each one separately.
+ * @param {{store:any, oracle:any}} deps @param {string} principal
+ */
+export async function analysesOverview(deps, principal) {
+  const visible = await listScopes(deps, principal);
+  const out = [];
+  for (const v of visible) {
+    const s = await deps.store.get('scope', v.id);
+    out.push({
+      id: v.id,
+      name: v.name,
+      createdAt: typeof v.createdAt === 'number' ? v.createdAt : null,
+      projects: [...(s?.definition?.projects ?? [])].slice(0, 12),
+      pageCount: (s?.definition?.pages ?? []).length,
+      yours: !!s && s.ownerId === principal,
+    });
+  }
+  return out;
+}
+
+/**
  * The full caller-visible picture of a scope.
  * @param {{store:any, oracle:any}} deps @param {string} principal @param {string} scopeId
  */
