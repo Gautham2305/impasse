@@ -278,3 +278,19 @@ Twelve seeded, reproducible datasets of raw Jira-shaped issues (`test/generaliza
 | 200 (one scope's maximum) | 820 | 112 KB | 55% |
 
 The head is site-wide, and an issue shared by several scopes is stored once. A site therefore holds about **350 distinct fully populated issues** in total. Beyond that, scope creation is refused up front.
+
+### Later on 2026-12-21
+
+| Item | Result | Class |
+|---|---|---|
+| L13 full journey on development **4.19.0** (run `l131797855564`, PLAT-33537–33540, page 7274497, isolated ledger namespace) | **PASS, 31/31 steps.** Discovery now 4 issues, 12 commitments (8 + 4 as-of facts "not started in Jira as of 2026-12-21"), capacity 1% → 2%. Before confirmation "Impossible if 2 unconfirmed readings are right"; after, **Impossible by 5 days, earliest Sat Feb 6 2027**; simulation HOLDS; accept; receipt valid on all five checks; estimate 12→14 → STALE → BROKEN, "Impossible by 2 days"; second resolution accepted, chained. Both receipt exports verify offline (`tools/verify-receipt.mjs`: integrity VALID, math PROVEN; key unpinned, fingerprint `4154ec06351bfc4d`); a copy with one value changed fails (INVALID, FAILED). Same limits as the 12-16 L13 run (app account as the only owner) | Live dev · `evidence/live-l13-2026-12-21-v4.19.jsonl` |
+| **Defect: one user could fill the site's ledger for good** (commitments are never removed; two 200-issue scopes block all further scope creation, no admin recovery) | Fixed: one person's scopes may add at most 60% of the ledger; refused up front with the reason. Tests cover the site limit, the person limit and another person still succeeding | Local (`test/generalization.test.js`) |
+| Write-back start field | Now the field the scope was read with (as refresh does), not the first scope's site-wide setting | Local, code reading (no start-date fixture in tests) |
+| Receipt screen | Fields named by source label ("PLAT-12 · due date"), UTC date labelled, verifier explained in plain words | Local test (labels); visual in the mock preview |
+| Unreadable-source list | Rows say what kind of commitment and where it came from, without disclosing more than the id did | Mock preview |
+| Proof Canvas | "Earliest" label no longer clipped at the right edge; markers that meet at one milestone stack instead of overlapping | Mock preview at 1024 px and 375 px (screenshots in the session) |
+| Logging | No log line for product events that touch nothing tracked | Local tests |
+| Production manifest (`buildManifest({harness:false})`, rendered in memory) | 5 scopes (`read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app`); no web trigger; no harness function or queue; no egress, remotes or CSP changes; no anonymous or unlicensed modules; 11 MCP tools | Local |
+| Forge security review scanners (FSRT, OpenGrep) | **Not run.** The packaged Windows script needs PowerShell 7 (`MaximumRetryCount`) and downloads two binaries from GitHub, which needs the developer's approval. The review of today's diff was by reading code (approvals, receipt view, discovery, write-back) | Not run |
+| Visual check inside Jira and Confluence | **Not done by the agent**: the built-in browser cannot sign in to Atlassian and no Chrome extension is connected. Mock preview only | Unverified |
+| Light/dark theme | Theme follows Jira through the bridge; not testable in the mock | Unverified |

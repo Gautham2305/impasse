@@ -1,4 +1,4 @@
-# Impasse — Session handover (2026-12-18)
+# Impasse — Session handover (updated 2026-12-21)
 
 For a fresh Claude Code session. **Do not restart ideation, planning or implementation.** Continue from "Next actions" (§6).
 Source documents: [docs/BLUEPRINT.md](docs/BLUEPRINT.md) (plan v2 + §18 amendments A1–A7, binding), [docs/VERIFICATION.md](docs/VERIFICATION.md) (the **only** source of truth for measured results), [docs/MANUAL-UI-CHECK.md](docs/MANUAL-UI-CHECK.md) (UI URLs and expectations).
@@ -6,6 +6,33 @@ Source documents: [docs/BLUEPRINT.md](docs/BLUEPRINT.md) (plan v2 + §18 amendme
 Legend: **[V]** verified (measured live or by running the command), **[R]** reported by the developer, not independently checked by the agent, **[A]** assumption / not verified.
 
 ---
+
+## 0e. State at the end of the final release sprint (2026-12-21, ~13:00 UTC; read this first)
+
+**Code.** Branch `main`, no remote. Latest commits: `9ec0354` generalization suite · `b71a065` no blind approvals and discovery fixes · `c780a94` live B tests, as-of facts, capacity pre-check · `e01c22e` write-back field, receipt labels, canvas fixes · `25550a9` per-person capacity share · later docs commits. `npm run verify`: **251 pass, 0 fail**, typecheck clean, secret scan clean. Development: **4.19.0** verified live (L13); a further deploy with the per-person share and logging change was started. Production: **nothing deployed; not authorised.**
+
+**Done this sprint** (details and classes in VERIFICATION.md, "Final release sprint" and "Later on 2026-12-21"):
+- Live as account B: S7, L17, L3 with positive controls, two-client L8. All PASS.
+- Live L13 on 4.19.0: 31/31, receipts verified offline, tamper negative control.
+- Generalization suite: 12 datasets, independent reference. It found and fixed negated date words and a renamed Blocks type.
+- Fixes: blind approvals, hidden additions, fields Jira stops returning, smart links and date pickers, UTF-8 read as a key, truncation reporting, as-of facts, capacity pre-check and per-person share, canvas scaling, clipping and marker overlap, receipt labels, write-back start field, plain-language notes.
+- Docs: `README.md`, `docs/JUDGE_GUIDE.md`, `docs/PRESENTATION.md`.
+
+**Still open (needs the developer)**
+1. **Production deploy and distribution link.** Not authorised. Steps when authorised:
+   - `node tools/gen-manifest.mjs --production`
+   - `forge lint`
+   - `forge deploy -e production --non-interactive`
+   - `forge variables list -e production` must show no `IMPASSE_DEV_HARNESS`
+   - `forge install` on a clean site, then a fresh-install check
+   - share the distribution link from the developer console
+   - restore the dev manifest with `node tools/gen-manifest.mjs --confluence-test-data` and commit only what is intended
+2. **Visual check inside Jira/Confluence** (light and dark), with `docs/MANUAL-UI-CHECK.md`. The agent can't sign in to Atlassian in its browser.
+3. **FSRT/OpenGrep scanners:** need approval for the two binary downloads and PowerShell 7.
+4. **L16** live (permission loss between approve and accept): needs a Jira permission change.
+5. Optional: restrict page 6651906, for the page half of S7.
+6. Whether Forge showed B the Allow-access prompt: never reported. B's calls work now.
+7. Fixtures added today: PLAT-33537–33540 and page 7274497 (L13, labelled), plus B's commitment `a:01MAC7GR1ZGBYGXVKWB38HV7TM` and the L8/L3 proposals. Do not delete without asking.
 
 ## 0d. Handover to the final release sprint (written 2026-12-21; read this first)
 
