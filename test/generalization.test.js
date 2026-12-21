@@ -154,3 +154,52 @@ test('analysis time stays small at 500 items (local measurement, reported, not a
   for (const t of big) assert.ok(t.analyzeMs < 3000, `${t.name} analyze ${t.analyzeMs} ms`);
   console.log(`# generalization timings ${JSON.stringify(timings)}`);
 });
+
+test('as-of facts: unfinished work anchored to the discovery date turns an overdue plan into a proof (2026-12-21)', async () => {
+  const { asOfDate } = await import('../src/domain/sourcemap.js');
+  // UTC-12: the date is never later than the local date anywhere.
+  assert.equal(asOfDate(Date.UTC(2026, 11, 21, 11, 0)), '2026-12-20');
+  assert.equal(asOfDate(Date.UTC(2026, 11, 21, 13, 0)), '2026-12-21');
+  const issue = (id, key, cat, f) => ({ id, key, fields: { summary: key, project: { key: 'X', name: 'X' }, updated: '2026-12-20T09:00:00.000+0000', status: { name: cat, statusCategory: { key: cat } }, duedate: null, timeoriginalestimate: null, issuelinks: [], ...f } });
+  // Not started, 5 days of work, due 2027-01-03, as of 2027-01-01 → earliest finish 2027-01-06: short by 3.
+  const issues = [
+    issue('1', 'X-1', 'new', { timeoriginalestimate: 5 * 28_800, duedate: '2027-01-03' }),
+    issue('2', 'X-2', 'indeterminate', { duedate: '2026-12-30' }), // in progress, already overdue
+    issue('3', 'X-3', 'done', { duedate: '2026-11-01' }), // finished: no fact
+  ];
+  const m = mapIssues(issues, { asOf: '2027-01-01' });
+  const facts = m.updates.filter((u) => u.cid.startsWith('n:'));
+  assert.deepEqual(facts.map((u) => [u.cid, u.commitment.subject]), [['n:1:2027-01-01', { event: 'e:1:s' }], ['n:2:2027-01-01', { event: 'e:2:f' }]]);
+  assert.equal(facts[0].commitment.source.label, 'X-1 · not started in Jira as of 2027-01-01');
+  const g = compile({ events: m.events, commitments: m.updates.filter((u) => !u.absent).map((u) => u.commitment) });
+  const v = analyze(g);
+  assert.equal(v.feasibility, 'IMPOSSIBLE');
+  const deficits = v.proofs.map((p) => p.deficit).sort();
+  assert.ok(deficits.includes(3) && deficits.includes(2), `X-1 short by 3, X-2 by 2: ${deficits}`);
+  for (const p of v.proofs) assert.ok(p.edges.some((e) => e.cid?.startsWith('n:')), 'each proof cites the as-of fact');
+  // Without the facts the same plan "holds" (work could have been done in the past).
+  assert.equal(analyze(compile({ events: m.events, commitments: m.updates.filter((u) => !u.absent && !u.cid.startsWith('n:')).map((u) => u.commitment) })).feasibility, 'HOLDS');
+  // Refreshes never re-date the facts (no daily churn): without asOf, none are produced.
+  assert.equal(mapIssues(issues).updates.filter((u) => u.cid.startsWith('n:')).length, 0);
+});
+
+test('capacity: a scope that would overfill the site ledger is refused before anything is written (2026-12-21)', async () => {
+  const { createScope } = await import('../src/services/discover.js');
+  const { readHead } = await import('../src/store/ledger.js');
+  const { createMemoryStore } = await import('../src/store/memory.js');
+  const store = createMemoryStore();
+  let t = Date.UTC(2026, 11, 21, 13);
+  const mk = (seed) => {
+    const ds = generate({ name: 'cap', items: 200, projects: 4, seed, promise: 'slack' });
+    for (const x of ds.issues) x.fields.status = { name: 'To Do', statusCategory: { key: 'new' } };
+    return ds;
+  };
+  const deps = (ds) => ({ store, now: () => (t += 1000), sleep: async () => {}, jira: { asUserSearch: async (_q, _f, max) => ds.issues.slice(0, max), asUserDateFields: async () => [{ id: ds.startFieldId, name: 'Start date' }] }, confluence: { asUserReadPages: async () => [] } });
+  const first = await createScope(deps(mk(4001)), 'u', { name: 'one', jql: 'x' });
+  assert.ok(first.counts.capacityAfterPct > 40 && first.counts.capacityAfterPct < 70, `one 200-issue scope: ${first.counts.capacityAfterPct}%`);
+  const before = await readHead(store);
+  await assert.rejects(createScope(deps(mk(4002)), 'u', { name: 'two', jql: 'x' }), (e) => e.code === 'CAPACITY' && /nothing was recorded/.test(e.message));
+  const after = await readHead(store);
+  assert.equal(after.version, before.version, 'no partial scope left behind');
+  assert.equal(after.commitments.length, before.commitments.length);
+});

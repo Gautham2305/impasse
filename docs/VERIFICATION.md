@@ -229,3 +229,52 @@ Unresolved: S7 page fixture not restricted (needs developer; scope change would 
 | Date | Purpose | Calls | Spend | Source |
 |---|---|---|---|---|
 | — | No LLM calls made | 0 | $0.00 | — |
+
+## Final release sprint, 2026-12-21
+
+Legend for this section: **Live dev** = observed on the development installation; **Local** = `npm test` (in-memory store, not evidence of Forge guarantees); **Not run** = not executed.
+
+### Account B security tests (development 4.16.0 and 4.17.0, second MCP client authorized as B; B allowed the app in Jira first)
+
+| ID | Pass condition | Measured | Evidence |
+|---|---|---|---|
+| S7 (stop rule) | Restricted items hidden from B; B still sees the unrestricted part | **PASS, Live dev, run on 4.16.0 and again on 4.17.0.** B lists 3 scopes, including the shared S7 scope, but not the full scope. The full scope answers NOT_FOUND. A hidden issue (`LEGAL-1`) reads exactly like a nonexistent one. No forbidden id, key, link id or quote appears in any raw response; the script stops on a leak and did not. **Positive controls:** B is answered for visible `PLAT-33535`, and B's canvas shows both visible ends of the chain (`PLAT-33535`, `PLAT-33536`) while the restricted middle (`LEGAL-1`) is absent. **Limit:** the Confluence page 6651906 is still not restricted, so the restricted-page half of S7 is not run | `evidence/live-b-s7-2026-12-21-v4.16.jsonl`, `live-b-s7-2026-12-21.jsonl` |
+| L17 | B's MCP answers carry `basis: caller_visible`, `authoritative: false` and leak nothing hidden | **PASS, Live dev** (scope-status, explain, resolutions, simulate) | same |
+| L8 (two clients) | Two conflicting accepts from separate clients and principals: exactly one wins | **PASS, Live dev.** B proposed "Launch starts ≥ Feb 20 2027"; A (the assistant's MCP session) proposed "Launch finishes ≤ Feb 15 2027"; each holds alone. B's approval was scheduled for 12:00:01.974Z; A's was sent in the same second. Result: B was ACCEPTED (receipt `rcpt:01MAC7JBGQ7QMFVDFGFN1TFTEY`, 4.7 s round trip). A got BINDING_CHANGED, then CONFLICTED after re-review, with a 5-day proof naming both commitments. **Caveat:** A's request was evaluated after B's commit. This shows correctness across two clients, not an interleaving at the ledger's decision point; that is L1 (20 concurrent invocations) | `evidence/live-l8-two-client-2026-12-21.jsonl`, `live-b-l8-prepare-2026-12-21.jsonl` |
+| L3 | B's conflicting change holds in B's view, is refused as `CONFLICTED_RESTRICTED` with no data, the 6th attempt is `RATE_LIMITED`, and A's receipt reads NOT_FOUND to B | **PASS, Live dev.** Redesigned before running, because after L8 B's own Feb 20 start would make the original change conflict *visibly*. The change is now "Launch starts within 0 days of Build", which conflicts only through the hidden `LEGAL-1` chain. Preview HOLDS for B; 5 × CONFLICTED_RESTRICTED with no proof, then RATE_LIMITED; A's receipt `rcpt:01MA4K3205JQR4BKAQY93H6NMT` and a nonexistent receipt give identical NOT_FOUND answers. **Positive control:** the same change proposed by A on the full scope previews IMPOSSIBLE by 10 days, citing the page reading and link `jl:59331` through `LEGAL-1` (proposal declined afterwards) | `evidence/live-b-l3-2026-12-21.jsonl`, `live-l8-two-client-2026-12-21.jsonl` |
+| Consent | A user who has not allowed the app gets a consent prompt, not an empty app | **Indirect:** B's calls, void on 12-18 with `NEEDS_AUTHENTICATION_ERR`, now succeed after B opened Impasse in Jira. Whether the prompt appeared was not reported to me | — |
+| L16 permission loss | No write without edit permission | **Not run live** (needs an issue B can browse but not edit; a Jira permission change by the developer). Local tests only | `test/writeback.test.js` |
+
+### Defects found and fixed today (each with regression tests; Local unless stated)
+
+| Defect | Found by | Fix |
+|---|---|---|
+| "can begin **not before** D" and "cannot start before D" were also read as a deadline of D−1: a confident wrong reading | generated policy pages | Negated date words never produce the opposite bound; explicit negated-start forms read as releases; "not later than" read as a deadline |
+| A renamed "Blocks" link type made every dependency disappear, and later syncs would mark them deleted | generated dataset `renamed-blocks-type-100` | Link type matched by name **or** outward description "blocks" |
+| **Blind approval:** an owner who could no longer view their own changed commitment could still approve it | code review against the directive | `CANNOT_VIEW_CHANGE`: approval refused, binding hidden, decline allowed; UI and panel explain why |
+| **Disclosure:** additions on events an approver cannot view were shown with raw event ids (hidden issue's numeric id) | same | Such additions are counted as "changes you can't view" and not shown |
+| A field Jira stops returning (time tracking off, field hidden) was treated as cleared → mass SOURCE_DELETED | demo-assumption audit | Missing-from-response is "unknown": the recorded value is kept |
+| Smart links to issues, date pickers, task/decision items on policy pages were ignored | same | Read as the issue key / YYYY-MM-DD / text |
+| `UTF-8`, `ISO-8601` taken as issue keys | same | Only keys of the scope's projects count |
+| Discovery silently stopped at 200 issues | same | Preview and creation report the cut |
+| Plans with no start dates always "held" (nothing anchored them to today) | same | Optional (default on) **as-of facts** at scope creation: an issue Jira shows as not started cannot start before the creation date; in progress cannot finish before it. Dated UTC−12, so true in every time zone, and permanent, so no daily churn. Each is cited in proofs ("X-1 · not started in Jira as of 2026-12-21") |
+| Timeline drew one tick per day and clipped plans longer than ~47 days (years-long spans would draw thousands of elements) | same | Scale shrinks with span and scrolls; axis labels by week/month; rows capped at 60 with proof items first and a note |
+| **Capacity:** a scope that overfilled the site's ledger failed half-way, leaving hundreds of orphan commitments that used capacity for good | capacity measurement | Projected size checked before any write; preview shows the percentage; creation refused with "nothing was recorded" |
+| Rovo conversation starters named demo issues | same | Generic starters |
+| Proof step "Launch is not before Launch starts" | live L8 output | "Launch finishes no earlier than it starts" |
+
+### Generalization suite (Local; `test/generalization.test.js`)
+
+Twelve seeded, reproducible datasets of raw Jira-shaped issues (`test/generalization/generate.js`): 20 / 100 / 500 items; 1–8 projects; near-capacity (promise exactly at the earliest date, zero slack) and beyond-capacity (promise 1, 3 or 6 days too early); dependency cycles with and without work on them; sparse fields (70–95% missing); a secondary deadline miss; a renamed Blocks type; a different start-date field id. Expected answers come from an **independent reference** (Date.UTC day numbers, task-level longest-path relaxation; it imports no production code). Checked for every item: verdict, earliest finish, promise shortfall in days, headline, offered promise move, and independent verification of every proof. Policy text: 5 × 28 sentences in varied wording and date formats, including business days, numeric (ambiguous) dates, negations and noise; each is read exactly, flagged for a human or ignored, never guessed. **All pass.** Analysis time at 500 items: 24–36 ms (local, single run, not a Forge claim).
+
+"Capacity" in these profiles means schedule capacity. Impasse does **not** model people or resource capacity.
+
+### Storage capacity (Local measurement, real discovery and sync code, stored encoding)
+
+| Distinct issues (full fields, as-of facts, ~1.5 links each) | Commitments | Ledger head | Share of the 200 KiB limit |
+|---|---|---|---|
+| 20 | 67 | 10 KB | 5% |
+| 100 | 397 | 55 KB | 27% |
+| 200 (one scope's maximum) | 820 | 112 KB | 55% |
+
+The head is site-wide, and an issue shared by several scopes is stored once. A site therefore holds about **350 distinct fully populated issues** in total. Beyond that, scope creation is refused up front.

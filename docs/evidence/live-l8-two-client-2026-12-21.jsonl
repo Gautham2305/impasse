@@ -1,0 +1,4 @@
+{"step":"L8 B approve (scheduled notBefore 2026-12-21T12:00:01.974Z)","sentAt":1797854401979,"receivedAt":1797854406666,"response":{"ok":true,"code":"OK","summary":"Proposal accepted.","data":{"ok":true,"code":"OK","state":"ACCEPTED","receiptId":"rcpt:01MAC7JBGQ7QMFVDFGFN1TFTEY","idempotent":false,"basis":"authoritative","authoritative":true,"approved":true},"basis":"authoritative","authoritative":true}}
+{"step":"L8 A approve from the assistant session (sent ~12:00:01.1Z + client latency, arrival not measured)","response":{"code":"BINDING_CHANGED"}}
+{"step":"L8 A re-review and approve","response":{"code":"CONFLICTED","deficitDays":5,"proofNames":["a:01MAC7GR1ZGBYGXVKWB38HV7TM (B release Feb 20)","a:01MAC7H6D0Q050MAAMY3A4DFHP (A deadline Feb 15)"]}}
+{"step":"L3 positive control as A (full scope)","response":{"preview":"IMPOSSIBLE","deficitDays":10,"proof":["a:01MAC7NH1ADZBK28Y00J7MWBQB","t:page:6651906:b210680ca4ca:P","jl:59331"],"cleanup":"declined"}}

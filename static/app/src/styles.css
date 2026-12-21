@@ -249,3 +249,5 @@ details.panel > summary { cursor: pointer; font-weight: 600; }
   .options li { flex-direction: column; align-items: flex-start; gap: var(--ds-space-100, 8px); }
 }
 .canvas-note { margin: var(--ds-space-100, 8px) var(--ds-space-150, 12px); }
+.form label.check { flex-direction: row; align-items: flex-start; font-weight: 400; }
+.form label.check input { margin-top: 4px; flex: none; }

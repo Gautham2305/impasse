@@ -35,7 +35,7 @@ function eventLabel(g, id) {
  * @param {Edge} e
  */
 export function statement(g, e) {
-  if (e.system === 'implicit') return `${eventLabel(g, e.from)} is not before ${eventLabel(g, e.to)}`;
+  if (e.system === 'implicit') return `${eventLabel(g, e.from)} finishes no earlier than it starts`;
   if (e.system === 'dmin') return `${eventLabel(g, e.from)} is on or after ${labelDate(-e.w)}`;
   if (e.system === 'dmax') return `${eventLabel(g, e.to)} is on or before ${labelDate(e.w)}`;
   switch (e.kind) {

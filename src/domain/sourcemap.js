@@ -28,8 +28,18 @@ export function fieldFingerprint(cid, value) {
 }
 
 /**
+ * The earliest calendar date anywhere on Earth at `nowMs` (UTC-12). A fact recorded
+ * "as of" this date is true in every time zone.
+ * @param {number} nowMs
+ */
+export const asOfDate = (nowMs) => new Date(nowMs - 12 * 3600_000).toISOString().slice(0, 10);
+
+/**
  * @param {any[]} issues   Jira search results
- * @param {{startFieldId?: string|null}} [opts]
+ * @param {{startFieldId?: string|null, asOf?: string|null}} [opts]
+ *   asOf (YYYY-MM-DD): record, for each issue Jira shows as not started or in progress,
+ *   the durable fact that it had not started (finished) by that date. Only discovery
+ *   passes it; the facts never change afterwards, so they cause no daily churn.
  */
 export function mapIssues(issues, opts = {}) {
   const ids = new Set(issues.map((i) => String(i.id)));
@@ -89,6 +99,19 @@ export function mapIssues(issues, opts = {}) {
       if (days <= 3650) updates.push({ ...base(`j:${id}:est`, { kind: 'DURATION', subject: { task: id }, value: days }, FIELD_NAMES.est), assumption: ESTIMATE_ASSUMPTION });
       else invalid.push({ ref: `${i.key}:estimate`, reason: 'INVALID_NUMBER', src: `i:${id}` });
     } else updates.push({ cid: `j:${id}:est`, absent: true, unknown: missing('timeoriginalestimate') });
+    const category = String(f.status?.statusCategory?.key ?? '');
+    if (opts.asOf && (category === 'new' || category === 'indeterminate')) {
+      const started = category === 'indeterminate';
+      const cid = `n:${id}:${opts.asOf}`;
+      const label = `${i.key} · ${started ? 'not finished' : 'not started'} in Jira as of ${opts.asOf}`;
+      updates.push({
+        cid,
+        commitment: { id: cid, kind: 'RELEASE', subject: { event: `e:${id}:${started ? 'f' : 's'}` }, value: opts.asOf, strength: 'HARD', status: 'CONFIRMED', owner: ownerObj, src: `i:${id}`, source: { type: 'jira-status', ref: i.key, label, status: String(f.status?.name ?? '') } },
+        ownerId: owner,
+        fingerprint: hashOf({ asOf: opts.asOf, category }),
+        sourceVersion: version,
+      });
+    }
     for (const l of f.issuelinks ?? []) {
       if (!isBlocksType(l?.type) || seenLinks.has(String(l.id))) continue;
       const other = l.outwardIssue ?? l.inwardIssue;

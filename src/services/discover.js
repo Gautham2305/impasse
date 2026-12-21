@@ -4,9 +4,11 @@
  * what its creator can see. The result is recorded through source sync.
  */
 import { ulid } from '../domain/ids.js';
-import { mapIssues, mapMacros, mapReadings } from '../domain/sourcemap.js';
+import { mapIssues, mapMacros, mapReadings, asOfDate } from '../domain/sourcemap.js';
 import { ImpasseError, TxnConflictError } from '../store/errors.js';
 import { applyUpdates, SYNC_BATCH_MAX } from './sync.js';
+import { readHead, encodeModel } from '../store/ledger.js';
+import { LIMITS, sizeOf } from '../store/entities.js';
 
 export const SCOPE_INDEX = 'scope-index';
 const MAX_PAGES = 20;
@@ -14,7 +16,7 @@ const MAX_PAGES = 20;
 export const MAX_SCOPE_ISSUES = 200;
 
 /**
- * @typedef {{name:string, jql:string, pages?:{pageId:string, subjectKey?:string|null}[]}} ScopeDef
+ * @typedef {{name:string, jql:string, asOf?:boolean, pages?:{pageId:string, subjectKey?:string|null}[]}} ScopeDef
  * @typedef {{asUserSearch:(jql:string, extra:string[], max?:number)=>Promise<any[]>, asUserDateFields:()=>Promise<{id:string,name:string}[]>}} JiraPort
  * @typedef {{asUserReadPages:(ids:string[])=>Promise<any[]>}} ConfluencePort
  */
@@ -30,12 +32,12 @@ export function validateDef(def) {
   if (pages.length > MAX_PAGES) throw new ImpasseError('INVALID_INPUT', `A scope can include at most ${MAX_PAGES} pages.`);
   for (const p of pages) if (!/^\d{1,20}$/.test(String(p?.pageId ?? ''))) throw new ImpasseError('INVALID_INPUT', 'Page ids are numbers.');
   for (const p of pages) if (p?.subjectKey && !/^[A-Z][A-Z0-9_]{1,9}-\d{1,7}$/.test(String(p.subjectKey).toUpperCase())) throw new ImpasseError('INVALID_INPUT', 'Enter the issue as a key, such as KEY-12.');
-  return { name, jql, pages: pages.map((/** @type {any} */ p) => ({ pageId: String(p.pageId), subjectKey: p.subjectKey ? String(p.subjectKey).toUpperCase() : null })) };
+  return { name, jql, asOf: def.asOf !== false, pages: pages.map((/** @type {any} */ p) => ({ pageId: String(p.pageId), subjectKey: p.subjectKey ? String(p.subjectKey).toUpperCase() : null })) };
 }
 
 /**
  * Preview: what would be recorded. Nothing is written.
- * @param {{jira:JiraPort, confluence:ConfluencePort}} deps @param {ScopeDef} rawDef
+ * @param {{jira:JiraPort, confluence:ConfluencePort, now?:()=>number, store?:any}} deps @param {ScopeDef} rawDef
  */
 export async function discoverPreview(deps, rawDef) {
   const def = validateDef(rawDef);
@@ -44,7 +46,9 @@ export async function discoverPreview(deps, rawDef) {
   const found = await deps.jira.asUserSearch(def.jql, startFieldId ? [startFieldId] : [], MAX_SCOPE_ISSUES + 1);
   const truncated = found.length > MAX_SCOPE_ISSUES;
   const issues = found.slice(0, MAX_SCOPE_ISSUES);
-  const mapped = mapIssues(issues, { startFieldId });
+  // "Not started / not finished as of" facts unless the definition opts out (asOf: false).
+  const asOf = def.asOf === false ? null : asOfDate((deps.now ?? Date.now)());
+  const mapped = mapIssues(issues, { startFieldId, asOf });
   const pages = def.pages.length ? await deps.confluence.asUserReadPages(def.pages.map((p) => p.pageId)) : [];
   const updates = mapped.updates.filter((u) => !u.absent);
   const invalid = [...mapped.invalid];
@@ -59,6 +63,7 @@ export async function discoverPreview(deps, rawDef) {
     attention.push(...readings.attention.map((a) => ({ ...a, pageId: page.id })));
   }
   const projects = [...new Set(issues.map((i) => String(i.fields?.project?.key ?? '')).filter(Boolean))].sort();
+  const capacity = deps.store ? await projectedCapacity(deps.store, mapped.events, updates) : null;
   return {
     def,
     startFieldId,
@@ -72,8 +77,11 @@ export async function discoverPreview(deps, rawDef) {
       commitments: updates.length,
       needConfirmation: updates.filter((u) => u.commitment.status === 'UNCONFIRMED').length + attention.length,
       couldNotRead: invalid.length,
+      notDoneAsOf: updates.filter((u) => u.cid.startsWith('n:')).length,
+      asOf,
       truncated,
       maxIssues: MAX_SCOPE_ISSUES,
+      ...(capacity ? { capacityUsedPct: capacity.usedPct, capacityAfterPct: capacity.afterPct, fits: capacity.fits } : {}),
     },
   };
 }
@@ -86,6 +94,11 @@ export async function discoverPreview(deps, rawDef) {
 export async function createScope(deps, principal, rawDef) {
   const preview = await discoverPreview(deps, rawDef);
   if (preview.counts.issues === 0) throw new ImpasseError('INVALID_INPUT', 'That query found no issues you can view.');
+  // Refuse before writing anything: a scope that stops half-way would leave commitments behind
+  // that no scope owns, using the site's capacity for good.
+  if (preview.counts.fits === false) {
+    throw new ImpasseError('CAPACITY', `This scope would take the site's commitment ledger to ${preview.counts.capacityAfterPct}% of its capacity. Narrow the query; nothing was recorded.`, { usedPct: preview.counts.capacityUsedPct, afterPct: preview.counts.capacityAfterPct });
+  }
   const updates = preview.updates.map((u, i) => ({ ...u, event: i === 0 ? preview.events : [] }));
   if (updates.length === 0) updates.push({ cid: '__events_only__', event: preview.events });
   for (let i = 0; i < updates.length; i += SYNC_BATCH_MAX) {
@@ -113,6 +126,23 @@ export async function createScope(deps, principal, rawDef) {
     });
   }
   return { scopeId: id, counts: preview.counts };
+}
+
+/**
+ * The ledger head's size if these events and commitments were added, against its limit.
+ * Exact for the encoding the ledger stores; a 5% margin covers revisions and concurrent writers.
+ * @param {any} store @param {any[]} events @param {any[]} updates
+ */
+export async function projectedCapacity(store, events, updates) {
+  const head = await readHead(store);
+  const size = (/** @type {any} */ m) => sizeOf({ version: head.version + 1, schemaVersion: 1, ...encodeModel(m), graphHash: 'x'.repeat(64), updatedAt: Date.now() });
+  const ev = new Map(head.events.map((e) => [e.id, e]));
+  for (const e of events) if (!ev.has(e.id)) ev.set(e.id, e);
+  const cs = new Map(head.commitments.map((c) => [c.id, c]));
+  for (const u of updates) if (!cs.has(u.cid)) cs.set(u.cid, { ...u.commitment, id: u.cid, rev: 1 });
+  const used = size(head);
+  const after = size({ events: [...ev.values()], commitments: [...cs.values()] });
+  return { usedPct: Math.ceil((100 * used) / LIMITS.headBytes), afterPct: Math.ceil((100 * after) / LIMITS.headBytes), fits: after <= LIMITS.headBytes * 0.95 };
 }
 
 /** @param {any} store @param {string} id */

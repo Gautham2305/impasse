@@ -394,9 +394,10 @@ function NewScope({ onCreated }) {
   const [jql, setJql] = useState('');
   const [pages, setPages] = useState('');
   const [subjectKey, setSubjectKey] = useState('');
+  const [asOf, setAsOf] = useState(true);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
-  const def = () => ({ name, jql, pages: pages.split(/[\s,]+/).filter(Boolean).map((pageId) => ({ pageId, subjectKey: subjectKey.trim() || undefined })) });
+  const def = () => ({ name, jql, asOf, pages: pages.split(/[\s,]+/).filter(Boolean).map((pageId) => ({ pageId, subjectKey: subjectKey.trim() || undefined })) });
   const look = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -422,14 +423,20 @@ function NewScope({ onCreated }) {
       {pages.trim() && (
         <label><span>Issue the pages' rules are about <span className="subtle">(optional; used when a rule names no issue)</span></span><input value={subjectKey} onChange={(e) => setSubjectKey(e.target.value.toUpperCase())} placeholder="KEY-12" maxLength={30} /></label>
       )}
+      <label className="check">
+        <input type="checkbox" checked={asOf} onChange={(e) => { setAsOf(e.target.checked); setPreview(null); }} />
+        <span>Work Jira shows as not started or in progress can't have started or finished before today <span className="subtle">(recorded with today's date)</span></span>
+      </label>
       <div className="actions">
         <button type="submit" className="btn subtle-btn" disabled={busy || !name || !jql}>{busy && !preview ? 'Looking…' : 'Preview'}</button>
-        {preview?.ok && <button type="button" className="btn primary" disabled={busy} onClick={create}>Create scope</button>}
+        {preview?.ok && preview.data.counts.fits !== false && <button type="button" className="btn primary" disabled={busy} onClick={create}>Create scope</button>}
       </div>
       {preview && (preview.ok
         ? (
           <>
-            <p className="subtle">{preview.data.counts.issues} issues · {preview.data.counts.commitments ?? 0} commitments · {preview.data.counts.needConfirmation} need confirmation{preview.data.counts.couldNotRead ? ` · ${preview.data.counts.couldNotRead} couldn't be read` : ''}</p>
+            <p className="subtle">{preview.data.counts.issues} issues · {preview.data.counts.commitments ?? 0} commitments · {preview.data.counts.needConfirmation} need confirmation{preview.data.counts.couldNotRead ? ` · ${preview.data.counts.couldNotRead} couldn't be read` : ''}{preview.data.counts.notDoneAsOf ? ` · ${preview.data.counts.notDoneAsOf} not done as of ${preview.data.counts.asOf}` : ''}</p>
+            {preview.data.counts.fits === false && <Banner tone="error">This scope would need {preview.data.counts.capacityAfterPct}% of the site's commitment ledger ({preview.data.counts.capacityUsedPct}% is in use). Narrow the query to create it.</Banner>}
+            {preview.data.counts.fits !== false && preview.data.counts.capacityAfterPct >= 75 && <Banner tone="warning">After this scope the site's commitment ledger will be {preview.data.counts.capacityAfterPct}% full.</Banner>}
             {preview.data.counts.truncated && <Banner tone="warning">The query matches more than {preview.data.counts.maxIssues} issues. Only the first {preview.data.counts.maxIssues} would be read: narrow the query so nothing that matters is left out.</Banner>}
             {preview.data.counts.issues > 0 && (preview.data.counts.commitments ?? 0) === 0 && <Banner tone="warning">These issues have no due dates, start dates, estimates or "blocks" links, so there is nothing to check yet.</Banner>}
           </>

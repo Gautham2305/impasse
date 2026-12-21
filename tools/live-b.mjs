@@ -114,6 +114,10 @@ async function main() {
     const ask = (/** @type {string} */ issueKey) => tool(names, 'impasse-check-commitment', { kind: 'DEADLINE', issueKey, date: '2027-03-01' }, `check ${issueKey}`, [issueKey]);
     const hidden = await ask(FIXTURE.restrictedKey);
     const absent = await ask('LEGAL-999999');
+    // Positive controls: refusals prove nothing unless B really sees the unrestricted part.
+    const visible = await ask('PLAT-33535');
+    check('S7 positive control: a visible issue in the chain is answered', visible.ok === true && visible.code !== 'NOT_FOUND', visible);
+    check('S7 positive control: B sees both visible ends of the chain', ['PLAT-33535', 'PLAT-33536'].every((k) => (sim.data?.canvas?.rows ?? []).some((r) => String(r.label).startsWith(k))), sim.data?.canvas?.rows?.map((r) => r.label));
     check('S7 a hidden issue reads exactly like a missing one', hidden.code === 'NOT_FOUND' && absent.code === 'NOT_FOUND' && hidden.summary.replace(FIXTURE.restrictedKey, 'K') === absent.summary.replace('LEGAL-999999', 'K'), [hidden, absent]);
   } else if (stage === 'l8-prepare') {
     const p = await propose(names, { kind: 'RELEASE', subject: { event: FIXTURE.launchStart }, value: '2027-02-20' }, `l8b-${run}`);
@@ -126,11 +130,18 @@ async function main() {
   } else if (stage === 'l3') {
     const codes = [];
     for (let i = 1; i <= 6; i++) {
-      // Holds in B's view; breaks against the hidden chain (launch cannot finish before 23 January).
-      const p = await propose(names, { kind: 'DEADLINE', subject: { event: FIXTURE.launchEvent }, value: '2027-01-15' }, `l3-${run}-${i}`);
+      // Holds in B's view (nothing visible links Build to Launch); breaks only against the hidden
+      // chain Build -> LEGAL-1 (with the page's minimum gap) -> Launch. Redesigned 2026-12-21: after
+      // L8, B's own accepted Feb 20 start makes any early launch deadline conflict visibly.
+      const p = await propose(names, { kind: 'MAX_GAP', subject: { from: 'e:66458:f', to: FIXTURE.launchStart }, value: 0 }, `l3-${run}-${i}`);
       if (i === 1) check('L3 conflicting change looks fine in B\'s view', p.preview === 'HOLDS', p);
       const r = await approve(names, p, `L3 attempt ${i}`);
       codes.push(r.data?.code ?? r.code);
+      if (i === 1 && codes[0] !== 'CONFLICTED_RESTRICTED') {
+        check('L3 first attempt is refused without disclosure', false, r);
+        console.log('STOP: the fixture does not produce a restricted-only conflict; remaining attempts would prove nothing.');
+        return;
+      }
       if (i === 1) check('L3 refusal carries no proof', !r.data?.proof && !r.data?.proofs, r);
     }
     check('L3 five CONFLICTED_RESTRICTED then RATE_LIMITED', codes.join() === [...Array(5).fill('CONFLICTED_RESTRICTED'), 'RATE_LIMITED'].join(), codes);
