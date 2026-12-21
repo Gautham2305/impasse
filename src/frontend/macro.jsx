@@ -44,13 +44,13 @@ function App() {
     <Box padding="space.150" backgroundColor="elevation.surface.sunken">
       <Stack space="space.100">
         <Inline space="space.100" alignBlock="center">
-          <Lozenge appearance={config.strength === 'NEGOTIABLE' ? 'inprogress' : 'default'}>{config.strength === 'NEGOTIABLE' ? `Negotiable ±${config.flex || 0} days` : 'Hard'}</Lozenge>
+          <Lozenge appearance={config.strength === 'NEGOTIABLE' ? 'inprogress' : 'default'}>{config.strength === 'NEGOTIABLE' ? `Negotiable ±${config.flex || 0} days` : 'Fixed'}</Lozenge>
           <Strong>{config.label || 'Commitment'}</Strong>
         </Inline>
         <Text>{text}</Text>
         {!status && <Text>Checking…</Text>}
         {status && !s && <Text>Couldn't check this commitment right now.</Text>}
-        {s && !s.recorded && <Text>Not in an Impasse scope yet. Include this page in a scope to check it against other commitments.</Text>}
+        {s && !s.recorded && <Text>Not in an Impasse analysis yet. Include this page in an analysis to check it against other commitments.</Text>}
         {s && s.recorded && s.scopes.length === 0 && <Text>Recorded. Not in a scope you can view.</Text>}
         {s && s.scopes.map((sc) => (
           <Inline key={sc.id} space="space.100" alignBlock="center">
@@ -82,7 +82,7 @@ function Config() {
       <Label labelFor="value">Days, or a date as YYYY-MM-DD</Label>
       <Textfield name="value" placeholder="10" />
       <Label labelFor="strength">Strength</Label>
-      <RadioGroup name="strength" options={[{ label: 'Hard', value: 'HARD' }, { label: 'Negotiable', value: 'NEGOTIABLE' }]} defaultValue="HARD" />
+      <RadioGroup name="strength" options={[{ label: 'Fixed', value: 'HARD' }, { label: 'Negotiable', value: 'NEGOTIABLE' }]} defaultValue="HARD" />
       <Label labelFor="flex">Negotiable by up to (days)</Label>
       <Textfield name="flex" placeholder="0" />
       <UserPicker label="Owner" name="ownerAccountId" placeholder="Who answers for this commitment" />

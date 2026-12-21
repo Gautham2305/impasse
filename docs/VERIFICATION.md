@@ -389,3 +389,15 @@ Confluence (runs `ufa1797860141` and `ufa1797860513`, development 4.25.0):
 ### Regression
 
 `npm run verify` before commit `1720570`: typecheck clean, **256 pass, 0 fail**, secret scan passed (203 files).
+
+## UI/UX sprint (2026-12-22, development only)
+
+| Check | Result |
+|---|---|
+| `npm run verify` | 271 pass, 0 fail (256 baseline + 15 new); typecheck clean; secret scan passed (241 files) |
+| `static/app` `npm run build` | Clean |
+| `forge lint` | No issues |
+| `forge deploy -e development` | Two deploys; the second is **4.27.0**, reported eligible for Runs on Atlassian. No scope change |
+| Mock preview (real ADS light/dark theme CSS, made-up picker data) | Home, demo conflict (Feb 1 promised, Feb 6 earliest, 5 days short, from the solver), Legal alone "Still 2 days short", combined "feasible, 5 days recovered", new analysis pickers and preview, approve → receipt; light and dark; 375 px with no horizontal overflow; no console errors. Inspected by the agent in the session's browser |
+| Inside Jira / Confluence after 4.27.0 | **Not checked.** Needs the developer in Edge (docs/MANUAL-UI-CHECK.md) |
+| L16 | **Not run** (needs the developer) |

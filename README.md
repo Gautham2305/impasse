@@ -19,7 +19,7 @@ People use it in Jira. Agents use the same 11 tools through Rovo and through the
 | Verify | Accepted agreements get an Ed25519-signed receipt checked on five dimensions: integrity, math, authorization, freshness, lifecycle |
 | Revalidate | A changed source makes the receipt stale. Revalidation either confirms it or marks it broken, with the new proof |
 
-"Holds" means mathematically possible under the recorded commitments. It is not a delivery forecast.
+"Feasible" (the solver's HOLDS) means mathematically possible under the recorded commitments. It is not a delivery forecast.
 
 ## Repository
 

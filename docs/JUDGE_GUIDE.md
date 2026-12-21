@@ -12,19 +12,20 @@ You need an Atlassian Cloud site with Jira. Confluence is optional: without it, 
 
 Impasse runs entirely on Atlassian's infrastructure (Runs on Atlassian eligible). It sends no data outside Atlassian and uses no paid AI: all reasoning is a deterministic solver.
 
-## 2. The sample (no data needed, nothing written)
+## 2. The demo (no data needed, nothing written)
 
-On the Impasse home page, choose **Explore a sample**.
+On the Impasse home page, choose **Explore the demo**.
 
 | You should see | Meaning |
 |---|---|
-| **Impossible by 5 days** · promised Mon Feb 1 2027 · earliest provable Sat Feb 6 2027 | Four teams' reasonable commitments can't all hold |
-| Timeline with a dashed *Promised* line, a solid *Earliest* line and a shaded 5-day gap | Where the plan breaks |
-| Numbered markers ①–⑧ on the timeline, matching numbered proof lines | The proof: a chain of commitments that adds up to more time than the promise allows. Hover either to highlight the other |
-| Options: *Move the promise to Sat Feb 6*, and a combination of negotiable changes | Verified ways out, each with exactly what it changes |
-| Levers: set Legal 10 → 7 days and the overlap to 2 | The verdict re-solves in milliseconds and becomes **Holds**. It is labelled *What-if*: nothing is recorded |
+| **Conflict** · *This promise can't be kept* · Promised Mon, Feb 1, 2027 · Earliest feasible Sat, Feb 6, 2027 · Shortfall 5 days | Four teams' reasonable commitments can't all hold. Every figure comes from the solver |
+| *The conflict runs through Engineering → Legal → Marketing → Sales* | The teams involved, in order |
+| Timeline with a dashed *Promised* line, a solid *Earliest feasible* line and a hatched 5-day shortfall, with month and year on the axis and a legend | Where the plan breaks. *Timeline as a table* gives the same in text |
+| Numbered markers 1–8 on the timeline, matching **Why it can't hold** | The proof: a chain of commitments that adds up to more time than the promise allows. Hover or focus either to highlight the other |
+| **Explore changes → Possible solutions**: move the promised date (resolves), Legal alone (*Still 2 days short*), the overlap alone (*Still 1 day short*), both combined (resolves) | Each outcome is solved, not estimated, with what changes, who owns it, and the owner's declared limit |
+| **Simulate** the combination | *Your original deadline is mathematically feasible*, 5 days recovered, and the two changes listed. It is labelled *Simulation only*: nothing is recorded or changed |
 
-The sample can't be proposed (the button explains why).
+Proposals are turned off in the demo, and it says so.
 
 ## 3. Your own data (about 10 minutes)
 
@@ -44,24 +45,24 @@ Optionally, create a Confluence page with these two sentences (use your real ENG
 > ENG-1 starts no earlier than 8 January 2027.
 > Legal approval requires a minimum of 10 calendar days after ENG-1 is complete.
 
-Then, on the Impasse home page, fill in **New scope from your work**:
+Then, on the Impasse home page, choose **New analysis**:
 
 - **Name:** anything.
-- **JQL:** `key in (ENG-1, LEGAL-1, MKT-1, SALES-1)`, using your real keys.
-- **Confluence page ids:** the number in the page's address.
-- **Issue the pages' rules are about:** your LEGAL key (the second sentence names no issue for Legal).
+- **Sources:** search for and pick your project under *Jira projects* (or your four issues under *Specific work items*). *JQL (advanced)* takes a query such as `key in (ENG-1, LEGAL-1, MKT-1, SALES-1)` instead.
+- **Confluence pages:** search by title, or paste the page's link.
+- **Work item these pages' rules are about:** your LEGAL key (the second sentence names no issue for Legal).
 
-**Preview** shows what Impasse found: 4 issues, the commitments, how many need confirmation and how many are "not done as of" today. It warns when the query is cut at 200 issues or the site's ledger would pass 75%. Nothing is recorded until you choose **Create scope**.
+**Preview** shows what Impasse found: 4 issues, the commitments, how many need confirmation and how many are "not done as of" today. It warns when the query is cut at 200 issues or the site's ledger would pass 75%. Nothing is recorded until you choose **Create analysis**.
 
 Expected results, each verified live on the development site:
 
 1. Before you confirm the two readings: **"Impossible if 2 unconfirmed readings are right"**. Impasse never treats its own reading of free text as fact.
 2. Under **Your commitments**, choose **Confirm reading** for both sentences (you own the page), then tick **This date is a promise** on SALES's due date. The result is **Impossible by 5 days**, earliest **Sat Feb 6 2027**, with a proof that spans Jira fields, Jira links and the page sentence.
-3. Make the Legal rule negotiable (**Your commitments** → *Negotiable*, can move by 3 days), and the LEGAL→MKT link (by 4). Use the levers, then **Propose**.
+3. Make the Legal rule negotiable (**Your commitments** → *Negotiable*, can move by 3 days), and the LEGAL→MKT link (by 4). Under **Explore changes**, simulate the combined solution (or adjust each commitment), then **Review proposed changes** → **Send proposal for approval**.
 4. **Approvals** (home page) shows the proposal, what it changes and its consequences. Approve it. The agreement is accepted and a **receipt** appears: Valid on integrity, math, authorization, freshness and lifecycle.
 5. **Revalidate:** in Jira, change ENG's estimate to 112h (14 days), then reopen the scope. The receipt becomes **Stale**, then **Broken**, with a new proof ("Impossible by 2 days"). A second agreement can resolve it, and its receipt is chained to the first.
 
-**Judging after 8 January 2027?** By default Impasse adds one fact per unfinished issue: work Jira shows as not started can't have started before today. That is correct, but it moves the dates above. To reproduce the exact numbers, untick *"Work Jira shows as not started…"* before creating the scope.
+**Judging after 8 January 2027?** By default Impasse treats today's Jira status as a fact: work Jira shows as not started can start today at the earliest, and work in progress can finish today at the earliest (when it started is not constrained). That is correct, but it moves the dates above. To reproduce the exact numbers, untick *Treat today's Jira status as a fact* before creating the analysis.
 
 ## 4. Other surfaces
 
@@ -90,7 +91,7 @@ There are 11 tools, the same ones Rovo and the UI use. Answers carry `basis: cal
 
 ## 6. What Impasse does not claim
 
-- *Holds* means possible under the recorded commitments, not that delivery will happen.
+- *Feasible* (the API's HOLDS) means possible under the recorded commitments, not that delivery will happen.
 - It models time constraints (dates, durations, order, maximum gaps). It does not model people's capacity or workload, story points or calendars beyond calendar days.
 - It reads English dated sentences with a deterministic extractor. Anything ambiguous is flagged for a person, never guessed.
 - A scope is a snapshot of the issues its query matched when it was created; later changes to those issues are tracked, new matching issues are not added.

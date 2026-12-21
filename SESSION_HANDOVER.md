@@ -7,6 +7,30 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ---
 
+## 0g. UI/UX and branding sprint (2026-12-21/22, overnight; read this first)
+
+**Code.** `a04a1ea` redesign and branding, then a docs/labels commit on top (see `git log`). Development is on **4.27.0** (two deploys this sprint; Runs on Atlassian eligible per the CLI). **Production is not deployed. Nothing pushed. L16 not run.** No scope change (still `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app`, plus the dev-only test scopes).
+
+**Branding** (approved logo `D:\Gemini_Generated_Image_94fe44b52f3ff8ef.png`, never regenerated):
+- `branding/source/impasse-logo-approved-original.png`: byte-identical copy (sha256 f99e1969…23f1).
+- `tools/brand-assets.py` (Pillow, numpy, scipy; local tooling only, not an app dependency) rebuilds everything: `branding/master/impasse-mark-master.png` (transparent, antialiased edges, watermark sparkle removed), `branding/icons/` (16–1024 px, favicon.ico, app icon 512), `branding/lockup/` (light, dark, on-white, on-dark), `branding/preview/` (contact sheets on light, dark, Jira dark).
+- In the app: `static/app/public/brand/impasse-mark-{32,48,96}.png`; `static/app/public/mark.svg` embeds the 96 px PNG (raster inside SVG, **not** a vector conversion). mark.svg is the icon of the global page (new) and the issue panel.
+
+**What changed (Custom UI, `static/app/src`).**
+- New pages: `Home.jsx`, `NewAnalysis.jsx`, `ScopeView.jsx` (verdict, proof, possible solutions, simulation, review), `Inbox.jsx`, `Receipt.jsx`; shared `ui.jsx` (mark, icons, banner, skeleton, top bar) and `model.js` (pure presentation logic, node-tested). `Canvas.jsx` rewritten. `styles.css` rewritten on ADS tokens; brand colours only on the mark, the wordmark and one hero rule.
+- Vocabulary: "Levers"/"Ways out" → **Explore changes / Possible solutions / Simulate / Review proposed changes**; "Holds" → **Feasible**; "Hard" → **Fixed**; "scope" → **analysis** in the UI (the API and storage keep "scope").
+- Resolvers added (read-only, as the user, no new scopes): `analyses`, `find-projects` (Jira project search), `find-issues` (issue picker), `find-pages`, `page-titles`. **Limit:** Confluence full-text search needs `search:confluence`, not requested; page search is exact title + a title word among the 100 most recently updated pages the user can open, plus paste-a-link.
+- Issue panel: approvals now carry `state`, `canApprove`, `cannotApproveReason` and the consequence (it used to always show Approve; the server already refused). Admin page shows each key's public key for `tools/verify-receipt.mjs --pubkey`.
+- Date-assumption wording fixed everywhere it appears: not started → can start today at the earliest; in progress → can finish today at the earliest (its start is not constrained).
+
+**Design decisions.** Verdict first (status, one-sentence reason, three figures), then the timeline, then proof beside solutions; simulation is a separate, clearly labelled state with a ghost line at the previous earliest date and the days recovered; a feasible or resolved result reflows to one column. Every figure comes from `summarize()` / `canvasData()` / `solve()`; nothing is written into a view. The proof is described as minimal, never smallest.
+
+**Verified [V].** `npm run verify`: 271/271 (256 baseline + 15 new: `test/ui-model.test.js`, `test/pickers.test.js`, 2 in `test/surfaces.test.js`), typecheck clean, secret scan clean. `static/app` build clean. `forge lint` clean. Mock preview (`npm --prefix static/app run preview:mock`, port 5199, now loading the real ADS light/dark theme CSS; `?theme=dark`): home, demo conflict, Legal alone (still 2 days short), combined (feasible, 5 days recovered), new analysis with pickers and preview, approvals approve → receipt; light and dark; 375 px wide without horizontal overflow; no console errors. Screenshots were inspected during the session, not saved.
+
+**Not verified [A].** Nothing was checked inside Jira or Confluence after these deploys (the embedded browser can't sign in to Atlassian). Still to do by hand, in Edge, with docs/MANUAL-UI-CHECK.md (updated): global page in light/dark, issue panel approval card, admin public key, macro labels, CSP console, the new pickers against real data, and the icon in the Apps menu. The mock's picker and preview data are made up (shapes match the resolvers).
+
+**Remaining.** L16 (developer, unchanged from 0f). Production deploy (developer decision). Optional: show approver names on proposals (the inbox carries no names today).
+
 ## 0f. Release closure (2026-12-21, evening; read this first)
 
 **Code.** `1a87eef` security review · `1720570` compressed ledger head, L16 fixture and read-back, unfamiliar-data check, verifier refuses unpinned keys. Development is on 4.25.0. **Production is not deployed** (the developer said "Not yet"). No remote.

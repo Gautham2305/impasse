@@ -14,12 +14,15 @@ You can also open it from the Jira top bar: **Apps → Impasse**.
 
 | Check | Expect |
 |---|---|
-| Home | The "≤" mark, the tagline, an "Explore a sample" card, an Approvals card and an empty scope list |
-| Explore a sample | Verdict **Impossible by 5 days**, earliest **Sat Feb 6, 2027**; canvas with a dashed "Promised" line, a solid "Earliest" line and a shaded "5 days" gap |
-| Proof | Numbered connectors on the canvas; hovering one highlights the matching proof line, and the reverse |
-| Levers | Legal 10→7 and overlap 2 → the verdict becomes Holds; the re-solve time appears in milliseconds; Shift+arrow moves a lever by 7 |
-| Sample guard | Propose is disabled with "This is a sample. Nothing is recorded." |
-| Theme | Switch Jira to dark mode (profile → Theme): text and lines stay readable |
+| Home | The Impasse logo and name, the headline "Make promises your teams can keep.", **New analysis** and **Explore the demo**, an Approvals button (with a count when something waits), and **Saved analyses** with each one's status (or "No analyses yet") |
+| Explore the demo | **Conflict** · "This promise can't be kept" · Promised Mon, Feb 1, 2027 · Earliest feasible Sat, Feb 6, 2027 · Shortfall 5 days; timeline with month/year axis, dashed promise line, solid earliest line, hatched "5 days short" band, legend |
+| Proof | Numbered markers 1–8 on the timeline; hovering or focusing one highlights the matching line under "Why it can't hold", and the reverse |
+| Possible solutions | Move the promised date (resolves), Legal alone (Still 2 days short), overlap alone (Still 1 day short), combined (resolves). **Simulate** the combination → "Your original deadline is mathematically feasible", "5 days recovered", the simulation bar lists both changes |
+| Adjust each commitment | −/+ buttons, slider, unit and valid range; going past the owner's limit shows a warning; **Reset simulation** restores the original |
+| Demo guard | No proposal button; "Proposals are turned off in the demo." |
+| New analysis | Project and work-item search lists only what you can open; Confluence title search (exact title, or a word in recently updated pages) and paste-a-link; **Preview commitments** shows the breakdown before **Create analysis** |
+| Theme | Switch Jira to dark mode (profile → Theme): text, timeline and lozenges stay readable |
+| Narrow window | At ~400 px wide the page does not scroll sideways; the demo timeline fits |
 | Console | No CSP violations |
 
 ## 2. Issue panel (Jira, UI Kit)
@@ -28,7 +31,8 @@ Open any issue on the site. Under the issue title, choose the **Impasse "Commitm
 
 | Check | Expect |
 |---|---|
-| Panel opens | "Commitments on this issue". On an issue not in any scope: "No commitments you can view involve this issue." plus "Covers commitments you can view." |
+| Panel opens | "Commitments on this work item" with Fixed / Negotiable ±N days tags. On an issue not in any analysis: "None that you can view. Add this work item to an analysis…" plus "Covers commitments you can view." |
+| Pending approval | Now/Proposed table, "If accepted:" verdict, binding code; Approve only when you may approve, otherwise the reason |
 | No errors | No red error box |
 
 ## 3. Admin page (Jira, UI Kit; needs Jira admin)
@@ -40,7 +44,7 @@ You can also open it from **Settings (gear) → Apps → Impasse** in the left s
 | Check | Expect |
 |---|---|
 | Ledger | "Empty: no commitments recorded yet." or a version and size |
-| Keys | Table, or "No key yet…" |
+| Keys | Table, or "No key yet…"; each non-revoked key shows its public key (base64 SPKI) for `tools/verify-receipt.mjs --pubkey` |
 | Budget | "Off on this site…" (the LLM is not enabled) |
 | Jobs | "None." |
 | Rotate key | Optional: it rotates this site's real signing key. Earlier receipts still verify. |
@@ -53,8 +57,8 @@ You can also open it from **Settings (gear) → Apps → Impasse** in the left s
 | Check | Expect |
 |---|---|
 | Unconfigured | "Configure this commitment" information message |
-| Configure | Select the macro, then the pencil icon. Fields: Name, Kind, Issue, That issue (starts/finishes), Other issue, Days or date, Strength, Negotiable by, Owner |
-| Configured | A Hard or Negotiable lozenge, the name, and a plain sentence, e.g. "LEGAL-7 starts at least 10 days after PLAT-101 finishes" |
-| Status | "Not in an Impasse scope yet…" until the page is included in a scope |
+| Configure | Select the macro, then the pencil icon. Fields: Name, Kind, Issue, That issue (starts/finishes), Other issue, Days or date, Strength (Fixed / Negotiable), Negotiable by, Owner |
+| Configured | A Fixed or Negotiable lozenge, the name, and a plain sentence, e.g. "LEGAL-7 starts at least 10 days after PLAT-101 finishes" |
+| Status | "Not in an Impasse analysis yet…" until the page is included in an analysis |
 
 Discard the page edit afterwards if you don't want to keep it.

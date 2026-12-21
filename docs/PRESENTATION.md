@@ -23,10 +23,10 @@ Rehearse once on the site first. The Jira-rendered UI has not been visually chec
 | Time | Screen | Say |
 |---|---|---|
 | 0:00 | Jira, four issues and a Confluence policy page | "Engineering says 12 days from January 8. Legal needs 10 days after Engineering. Marketing needs 7. Sales promised February 1. Each team is reasonable." |
-| 0:25 | Impasse home → New scope → Preview → Create scope | "Impasse reads the fields, the links and the sentences on the policy page. It reads text, but it doesn't trust its own reading: the page owner confirms." Show *Impossible if 2 unconfirmed readings are right*, then Confirm reading twice |
-| 1:00 | Proof Canvas | "Impossible by 5 days. Earliest provable: Saturday, February 6." Hover markers ①–⑧: "This is the proof, a chain of real commitments, each linked to its source." |
-| 1:40 | Levers: Legal 10→7, overlap 2 | "What if Legal takes 7 days and Marketing starts 2 days early? It holds, re-solved in milliseconds, and nothing is recorded yet." |
-| 2:05 | Propose → Approvals → Approve → Receipt | "Only the owners of what changes can approve, and only what they can see. Accepted: here is a signed receipt, valid on all five checks." Optionally Apply to Jira |
+| 0:25 | Impasse home → New analysis → pick the project and the policy page → Preview → Create analysis | "Impasse reads the fields, the links and the sentences on the policy page. It reads text, but it doesn't trust its own reading: the page owner confirms." Show *Impossible if 2 unconfirmed readings are right*, then Confirm reading twice |
+| 1:00 | Proof Canvas | "This promise can't be kept. Earliest feasible: Saturday, February 6, five days short." Hover markers 1–8: "This is the proof, a chain of real commitments, each linked to its source." |
+| 1:40 | Explore changes: Legal alone (still 2 days short), then Simulate the combination | "Legal alone isn't enough. Legal takes 7 days and Marketing starts 2 days early: the original deadline is feasible, re-solved in milliseconds, and nothing is recorded yet." |
+| 2:05 | Review proposed changes → Send proposal → Approvals → Approve → Receipt | "Only the owners of what changes can approve, and only what they can see. Accepted: here is a signed receipt, valid on all five checks." Optionally Apply to Jira |
 | 2:45 | Claude Code over MCP | Ask "Can SALES-1 be done by Feb 3?" → IMPOSSIBLE with the proof. "Agents get the same answers, with the user's permissions." Mention the measured two-agent race: exactly one wins |
 | 3:35 | Jira: Engineering estimate 12 → 14 days; back to Impasse | "Reality changed. The receipt is now stale, and revalidation says broken: impossible by 2 days, with the new proof." |
 | 4:15 | Receipt → Check it yourself; verifier in a terminal | "Anyone can check the agreement offline. Prove it before you promise it." |
