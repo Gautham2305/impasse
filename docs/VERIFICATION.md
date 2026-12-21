@@ -205,6 +205,25 @@ Account B approved the second client after `offline_access` was added, so that f
 
 **Defect found and fixed:** the visibility check treated missing consent as "not visible" and the handlers swallowed the error, so Forge could never show its **Allow access** prompt: a user who had not already consented would see an empty app. The error now reaches the platform from the UI, and agent callers get `CONSENT_REQUIRED`. Local tests (`test/consent.test.js`); **the prompt itself is not yet observed on Forge**.
 
+## Status at the end of the 2026-12-18 sessions (written 2026-12-21)
+
+Code: `main` at `f0c1f88`, 227 local tests pass, secret scan clean, development deployment 4.16.0. Nothing here was run after 2026-12-18.
+
+| Check | Status | Notes |
+|---|---|---|
+| L12 accept latency | Passed once on development | p95 1361 ms (target 2000); two earlier runs missed (1898, 2022 ms) |
+| Hourly sweep writes no empty versions | Passed on one sweep | more sweeps would strengthen it |
+| Bulk issue fetch / batch concurrency | Passed on development | |
+| Account A end-to-end over MCP | Passed | receipt `rcpt:01MA4K3205JQR4BKAQY93H6NMT` valid, ledger 57 |
+| S7, L17, L3, two-client L8 | **Not run to a result** | B's first run void (app not allowed by B); scripts in `tools/live-b.mjs` |
+| L16 permission loss | **Not run** | needs a Jira permission change (ask first) |
+| Consent prompt for new users | **Fix deployed, not observed** | `test/consent.test.js` local only |
+| Visual validation in Jira/Confluence | **Not done** | local preview checks (375 px, light theme) are not that |
+| FSRT / OpenGrep scanners | **Not run** | tool/script failure; code reviewed by reading only |
+| Release flow, restore event in live UI | **Not run** | |
+
+Unresolved: S7 page fixture not restricted (needs developer; scope change would be a major version); consent prompt behaviour for MCP/Rovo channels unknown. Authentication: Forge CLI worked via Terminal panel only; built-in browser cannot sign in to Atlassian; B's test client stopped and needs re-approval. Next steps are in `SESSION_HANDOVER.md` section 0d. All evidence files listed there are preserved unchanged.
+
 ## LLM spend ledger (cap $5.00 total, dev cap $2.50)
 
 | Date | Purpose | Calls | Spend | Source |

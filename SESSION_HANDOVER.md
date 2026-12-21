@@ -7,6 +7,50 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ---
 
+## 0d. Handover to the final release sprint (written 2026-12-21; read this first)
+
+**Calendar.** Devpost closes **Dec 22 12:00 PT**. Release candidate was Dec 18; Dec 19–21 were presentation/submission only. Nothing below was done after the 2026-12-18 session; this section only records it. The developer's rules in section 2 still apply (no remote push, no signing-key rotation, no paid inference, secret scan before commit, never mark unverified checks as passed). The developer has now said the next session is the "final production release sprint": **a production deployment has not been requested or authorised in writing; ask before doing one.**
+
+**State of the code.** Branch `main`, clean, **HEAD `f0c1f88`**. No remote. `npm run verify`: **227 pass, 0 fail**, secret scan passed (186 files). Latest development deployment: **4.16.0** (contains everything below; `forge lint` clean). Production: nothing deployed by this work.
+
+Commits since `212f60c` (oldest first): `271cc76` no-op ledger writes, returning sources, owner release for missed deletions, bulk fetch · `82380d1` bounded-concurrency batch reads (L12) · `a3ba364` docs · `4172183`/`20ce251` S7/L3 mixed-visibility harness fixture · `a0d950f` read-only ledger head probe · `e87a65f` second MCP client, L12 pass record · `27b77d2` **security fix: unparsed source keys no longer named to callers who cannot view them** · `9c8bc1c` UI: themed controls, phone layout, keyboard-reachable timeline, 24 px targets, local preview · `014b5d6` runner for account B's tests, sweep and review records · `f3ce7db` second client: `offline_access`, short `/start` address, token renewal · `f0c1f88` **consent fix** (below).
+
+**Authentication status**
+- Forge CLI: authenticated at the time of the last deploy. **Run it only through the Terminal panel (`run_in_terminal`, tab `c2`) or Windows PowerShell, never Git Bash or the sandboxed shell**: under Git Bash the CLI runs GNU `whoami`, fails, and deletes `%LOCALAPPDATA%\Atlassian\Forge\credentials.json`. Never read or type the API token.
+- Embedded browser pane: Atlassian/Google sign-in fails there. Do not ask for it. The developer uses Edge (both accounts work there).
+- Account A: the `impasse` MCP tools in the assistant's session act as A and worked throughout.
+- Account B: the standalone client `tools/mcp-second-client.mjs` registered and **B approved it** (13:35Z on 12-18) after the `offline_access` fix. That client is **no longer running** (it served for two hours; check `.harness/mcp-b/ready`, which is absent when stopped). B's token lived in that process's memory only; restart the client and B approves again at `http://127.0.0.1:8976/start`.
+- **B has probably not yet allowed the Impasse app** (Forge user consent). The developer was asked to open Impasse in Jira as B and choose Allow access; **no answer was received, so treat it as not done.**
+
+**Defects found this session**
+1. *Fixed, deployed, not observed on Forge:* a user who had not allowed the app got an empty app and no consent prompt (the visibility check and handlers swallowed `NEEDS_AUTHENTICATION_ERR`). Now the UI lets the error through so Forge can show **Allow access**; agent channels get `CONSENT_REQUIRED`. Tests: `test/consent.test.js`. **Open question:** whether Forge really shows the prompt in the Jira global page for B. Observe it first.
+2. *Fixed, local tests only:* disclosure of unparsed source keys (`27b77d2`, `test/status.test.js`).
+3. *Not fixed / environment:* the app cannot see the private "Legal Restricted" Confluence space, so the S7 page fixture (page 6651906, space EO) is **not restricted**; restricting it needs the developer (page restrictions need a scope the app does not have: `write:confluence-content`, not added; a scope change is a major version, ask first).
+4. *Unverified:* Forge shows the consent prompt for MCP/Rovo calls (unknown; agent channels just return `CONSENT_REQUIRED` text).
+
+**Outstanding security/live tests (none of these has passed)**
+- **S7** (restricted items invisible to B): B-side run is **void** (B saw nothing because the app was not allowed). Rerun after consent. Page half needs page 6651906 restricted by A.
+- **L17** (basis fields, nothing hidden), **L3** (conflicting accept → `CONFLICTED_RESTRICTED`, no data; 6th attempt `RATE_LIMITED`; A's receipt reads as NOT_FOUND to B), **two-client L8** (exactly one of two conflicting accepts wins): scripted in `tools/live-b.mjs`, never run to a result.
+- **L16** (permission loss between approve and accept): needs a PLAT issue B can view but not edit (a Jira permission change: ask first).
+- Release flow and restore event in the live UI; visual validation inside Jira/Confluence (the local preview is **not** that); `forge-security-review` scanners (FSRT, OpenGrep: **not run**, PowerShell 5.1 script failure and unapproved binary download).
+- Stop rules: if atomic accept (S1/L1), S2 or S7 fails, stop and report; **stop and report at once if restricted information reaches B** (`live-b.mjs` exits 2 on a leak).
+
+**Verified live this session (development, one run each unless stated)**
+L12 accept latency (200 issues/411 commitments): propose+accept p95 **1361 ms** vs target 2000 (earlier runs 1898 and 2022 ms); hourly sweep no longer writes empty versions (**one sweep observed**: ledger 56 → 57, entry 57 an `ACCEPT`); bulk fetch omits unviewable/missing ids; S7 fixture creation (`scope:01MA4GPJTTX1K480GEM6F72NJ8` full, `scope:01MA4GPMKR0WG5DKKJHWCVTHVC` shared, keys PLAT-33535/33536, LEGAL-1); account A: propose → approve → accept → receipt `rcpt:01MA4K3205JQR4BKAQY93H6NMT` Valid on all five checks (ledger 57, deadline 2027-03-15 on `e:66459:f`; this receipt is the one B must be refused).
+
+**Exact next steps**
+1. (Developer, 1 minute, Edge as B) open Jira → Apps → Impasse, choose **Allow access**. Note whether the prompt appeared. If an empty app appears instead, defect 1 is not fixed: investigate before anything else.
+2. (Developer, optional) as A, restrict page 6651906 to yourself (keep the Impasse app if offered).
+3. Start the client in a Terminal-panel tab: `node tools/mcp-second-client.mjs`; developer opens `http://127.0.0.1:8976/start` as B and approves.
+4. Run `node tools/live-b.mjs s7`. Then `l8-prepare`; as A propose `DEADLINE e:66459:f 2027-02-15` on the shared scope (`scope:01MA4GPMKR0WG5DKKJHWCVTHVC`), have both accept together (`l8-approve`), confirm exactly one wins; then `l3`. Check each script's design assumptions against the fixture before trusting a pass.
+5. Update `docs/VERIFICATION.md` with exactly what was observed; never mark unobserved checks as passed.
+6. Remaining items above (L16, UI, scanners), the Devpost submission material, then commit locally. Push only if the developer supplies a private remote.
+
+**Workarounds and conventions to keep**
+`scripts/run-harness.ps1 -Spike <name> [-Query 'ns=…'] -Wait N` (spikes include `l12`, `s7p`, `head`, `disc`); results only through `forge logs -e development -n N --since 3m > .harness\x.txt`, which is **UTF-16** (`iconv -f UTF-16 -t UTF-8`); `run_in_terminal` takes one literal line, so put scripting in `.ps1` files; at most 6 terminal tabs. Local UI preview: `cd static/app; npm run preview:mock` (port 5199, sample data). Deploy: `forge deploy -e development --non-interactive` in tab `c2` (takes several minutes). Never include the developer's email or any account ID in evidence or external requests; scrub `712020:`/`557058:` ids (the client does so).
+
+**Evidence preserved** (`docs/evidence/`): `live-l12-batch-concurrency-2026-12-18.jsonl`, `live-s7-fixture-2026-12-18.jsonl`, `live-s7-private-space-2026-12-18.jsonl`, `live-ledger-head-2026-12-18.jsonl`, `live-sweep-no-op-2026-12-18.jsonl`, `live-b-no-consent-2026-12-18.jsonl` (B's void first run: raw responses show no restricted data), plus earlier files and `validation-baseline.sha256`. Do not edit the validation workspaces.
+
 ## 0c. Current state (2026-12-18, fourth session) — read before 0b
 
 - Atlassian sign-in does **not** work in the built-in browser (Google sign-in fails there). Do not ask for it again. Account B is driven over MCP instead.
