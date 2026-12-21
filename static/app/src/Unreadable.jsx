@@ -3,6 +3,22 @@
 import React, { useState } from 'react';
 import { call } from './api.js';
 
+const KIND = { DEADLINE: 'A deadline', RELEASE: 'A start date', DURATION: 'A duration', PRECEDENCE: 'An order', MAX_GAP: 'A time limit' };
+const FIELD = { due: 'due date', start: 'start date', est: 'estimate' };
+/**
+ * Where a commitment came from, said from its id alone. The server returns ids and
+ * kinds only, because the caller may no longer be allowed to read what they say.
+ */
+export function whereFrom(cid) {
+  let m;
+  if ((m = /^j:(\d+):(due|start|est)$/.exec(cid))) return `the ${FIELD[m[2]]} of Jira issue ${m[1]}`;
+  if ((m = /^jl:(\d+)/.exec(cid))) return 'a link between two Jira issues';
+  if ((m = /^t:page:(\d+):/.exec(cid))) return `a sentence on Confluence page ${m[1]}`;
+  if (/^n:/.test(cid)) return "a Jira issue's status when its scope was created";
+  if (/^a:/.test(cid)) return 'an agreement made in Impasse';
+  return 'a source Impasse can no longer read';
+}
+
 export default function Unreadable() {
   const [items, setItems] = useState(/** @type {any[]|null} */ (null));
   const [busy, setBusy] = useState(false);
@@ -34,7 +50,7 @@ export default function Unreadable() {
       <ul className="owned">
         {items?.map((c) => (
           <li key={c.cid}>
-            <div className="option-title">{c.kind.toLowerCase()} commitment <span className="subtle">{c.cid}</span></div>
+            <div className="option-title">{KIND[c.kind] ?? 'A commitment'} from {whereFrom(c.cid)}</div>
             <button type="button" className="btn subtle-btn" disabled={busy} onClick={() => release(c.cid)}>{armed === c.cid ? 'Confirm release' : 'Source was deleted: release'}</button>
             {armed === c.cid && <div className="subtle">Only if the source was deleted. It stops counting in every plan.</div>}
           </li>

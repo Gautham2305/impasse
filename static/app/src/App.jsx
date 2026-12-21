@@ -334,6 +334,13 @@ const DIMS = [
 const WB_TEXT = {
   NOT_REQUESTED: 'Not applied to Jira', APPLIED: 'Applied to Jira', PARTIAL: 'Partly applied to Jira', FAILED: 'Not applied to Jira', AMBIGUOUS: 'Jira result unclear: check again',
 };
+const FIELD_NAME = { due: 'due date', start: 'start date', est: 'estimate' };
+/** Fallback when the receipt carries no source label for a field. */
+function fieldLabel(cid) {
+  const m = /^j:\d+:(due|start|est)$/.exec(cid);
+  return m ? FIELD_NAME[m[1]] : 'field';
+}
+
 const FIELD_TEXT = {
   APPLIED: 'Applied', CONFLICT: 'Changed in Jira since the agreement; left as is', FORBIDDEN: "You can't edit this issue", NOT_EDITABLE: "This field can't be edited here", FAILED: 'Not written; try again', AMBIGUOUS: 'Unclear; try again to check', APPLYING: 'In progress',
 };
@@ -360,7 +367,7 @@ function ReceiptView({ id, onBack }) {
       {d && (
         <>
           <h1 className="headline small">{d.statusLine}</h1>
-          <p className="subtle">Issued {new Date(d.issuedAt).toUTCString().slice(0, 16)} · <span className="code"><strong>{d.receiptId.slice(5, 17)}</strong></span></p>
+          <p className="subtle">Issued {new Date(d.issuedAt).toUTCString().slice(5, 16)} (UTC) · receipt <span className="code"><strong>{d.receiptId.slice(5, 17)}</strong></span></p>
           <ul className="dims" aria-label="Receipt checks">
             {DIMS.map(([k, label, ok]) => <li key={k}><Lozenge tone={ok(d.status[k]) ? 'success' : 'danger'}>{label}: {String(d.status[k]).toLowerCase().replace('_', ' ')}</Lozenge></li>)}
           </ul>
@@ -368,7 +375,7 @@ function ReceiptView({ id, onBack }) {
             <h2>Jira</h2>
             <p><Lozenge tone={d.status.writeBack === 'APPLIED' ? 'success' : d.status.writeBack === 'NOT_REQUESTED' ? 'neutral' : 'warning'}>{WB_TEXT[d.status.writeBack] ?? d.status.writeBack}</Lozenge></p>
             <p className="subtle">Applying sets the agreed due dates, start dates and estimates on their issues, as you, after checking that each still holds the value it had when the agreement was accepted. Anything changed since is left alone. Whether it is applied never changes whether the agreement is valid.</p>
-            {(applied?.data?.fields ?? d.writeBackFields ?? []).map((f) => <p key={f.cid} className="subtle">{f.cid.replace(/^j:\d+:/, '')}: {FIELD_TEXT[f.state] ?? f.state}</p>)}
+            {(applied?.data?.fields ?? d.writeBackFields ?? []).map((f) => <p key={f.cid} className="subtle">{d.labels?.[f.cid] ?? fieldLabel(f.cid)}: {FIELD_TEXT[f.state] ?? f.state}</p>)}
             {applied && !applied.ok && <Banner tone="error">{applied.summary}</Banner>}
             {applied?.ok && applied.data.note && <Banner>{applied.data.note}</Banner>}
             <div className="actions">
@@ -378,7 +385,7 @@ function ReceiptView({ id, onBack }) {
           </section>
           <details className="panel">
             <summary>Check it yourself</summary>
-            <p className="subtle">Save this as receipt.json and run <code>node tools/verify-receipt.mjs receipt.json --pubkey &lt;key from the admin page&gt;</code>. It checks integrity and math only.</p>
+            <p className="subtle">This is the signed receipt. Anyone can check it without Impasse: the open-source verifier in the Impasse repository (<code>tools/verify-receipt.mjs</code>) confirms the signature, using the public key shown to your Jira admin on the Impasse admin page, and re-checks the schedule against every listed commitment. It checks integrity and math only, not whether the sources have changed since.</p>
             <textarea className="export" readOnly rows={6} value={JSON.stringify(d.export)} aria-label="Receipt JSON" />
           </details>
         </>

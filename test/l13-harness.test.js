@@ -24,7 +24,7 @@ export function fakeSite({ searchLagCalls = 1 } = {}) {
     createIssue: async ({ projectKey, summary, labels, duedate, estimateDays }) => {
       const id = String(++nextId);
       const key = `${projectKey}-${id}`;
-      issues.set(key, { id, key, fields: { summary: `[Impasse test] ${summary}`, labels: ['impasse-test', ...labels], duedate: duedate ?? null, timeoriginalestimate: estimateDays ? estimateDays * 28800 : null, issuelinks: [], reporter: { accountId: APP }, assignee: null, project: { key: projectKey, name: 'Platform' }, updated: new Date().toISOString() } });
+      issues.set(key, { id, key, fields: { summary: `[Impasse test] ${summary}`, labels: ['impasse-test', ...labels], duedate: duedate ?? null, timeoriginalestimate: estimateDays ? estimateDays * 28800 : null, issuelinks: [], reporter: { accountId: APP }, assignee: null, project: { key: projectKey, name: 'Platform' }, status: { name: 'To Do', statusCategory: { key: 'new' } }, updated: new Date().toISOString() } });
       return { id, key };
     },
     peopleOf: async (key) => ({ assignee: issues.get(key).fields.assignee?.accountId ?? null, creator: APP, creatorType: 'app', reporter: APP, reporterType: 'app', estimateSeconds: issues.get(key).fields.timeoriginalestimate, duedate: issues.get(key).fields.duedate }),

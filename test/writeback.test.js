@@ -119,6 +119,8 @@ test('apply-to-jira end to end (in process): participants only, outbox CAS, idem
   assert.equal(view.status.freshness, 'CURRENT');
   assert.equal(view.valid, true);
   assert.equal(view.status.writeBack, 'APPLIED');
+  // Fields are named by their source label (issue key and field), never a raw id.
+  assert.match(view.labels['j:10101:est'], /^[A-Z][A-Z0-9]+-\d+ · /);
   assert.ok(p.proposalId);
 });
 

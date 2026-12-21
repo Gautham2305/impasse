@@ -24,8 +24,9 @@ function scale(min, max, width) {
   const gutter = gutterOf(width);
   const span = Math.max(1, max - min);
   const floor = span <= 60 ? 14 : span <= 180 ? 6 : span <= 730 ? 2 : 0.4;
-  const day = Math.max(floor, (width - gutter - 24) / span);
-  return { day, contentWidth: Math.max(width, Math.ceil(gutter + span * day + 24)), x: (d) => gutter + (d - min) * day };
+  const tail = 120; // room after the last day for the "Earliest <date>" label
+  const day = Math.max(floor, (width - gutter - tail) / span);
+  return { day, contentWidth: Math.max(width, Math.ceil(gutter + span * day + tail)), x: (d) => gutter + (d - min) * day };
 }
 
 /** Days between axis labels: the smallest step that leaves about 64 px per label. */
@@ -94,6 +95,8 @@ export default function Canvas({ canvas, proof, active, onActive }) {
 
   const { min, max, day, x, contentWidth } = layout;
   const height = AXIS + rows.length * ROW + 16;
+  /** @type {{x:number, y:number}[]} proof markers already drawn */
+  const placed = [];
   const rowIndex = new Map(rows.map((r, i) => [r.id, i]));
   const yOf = (i) => AXIS + i * ROW + ROW / 2;
 
@@ -208,7 +211,10 @@ export default function Canvas({ canvas, proof, active, onActive }) {
           const on = active === s.n;
           const [p1, p2] = pts.length === 2 ? pts : [pts[0], pts[0]];
           const mx = (p1.x + p2.x) / 2;
-          const my = (p1.y + p2.y) / 2 - (p1.y === p2.y ? 14 : 0);
+          let my = (p1.y + p2.y) / 2 - (p1.y === p2.y ? 14 : 0);
+          // Steps that meet at one point (several rules on one milestone) stack upwards.
+          while (placed.some((q) => Math.abs(q.x - mx) < 20 && Math.abs(q.y - my) < 20)) my -= 22;
+          placed.push({ x: mx, y: my });
           return (
             <g
               key={s.n}

@@ -47,6 +47,8 @@ export async function getReceipt(deps, principal, receiptId) {
     commitments: rec.body.commitments.map((/** @type {any} */ c) => ({ id: c.id, kind: c.kind, value: c.value })),
     approvals: rec.body.approvals.map((/** @type {any} */ a) => ({ accountId: a.accountId, revision: a.revision })),
     writeBackFields: wb.fields,
+    // Source labels like "PLAT-12 · due date". The caller can view every source (checked above).
+    labels: Object.fromEntries([...current].filter(([, c]) => typeof c?.source?.label === 'string').map(([cid, c]) => [cid, c.source.label])),
     // For tools/verify-receipt.mjs. Same visibility gate as the rest of this response.
     export: { body: rec.body, contentHash: rec.contentHash, kid: rec.kid, alg: rec.alg, signature: rec.signature, publicKey: meta?.alg === 'Ed25519' ? meta.publicKey : null },
     ...AUTHORITATIVE,

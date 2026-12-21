@@ -133,14 +133,15 @@ export async function l13Journey(store, run, o) {
       if (preview.counts.issues === 4) break;
       await sleep(5000);
     }
-    note('discovery preview', preview?.counts.issues === 4 && preview.counts.commitments === 8 && preview.counts.needConfirmation === 2, { counts: preview?.counts, attention: preview?.attention?.length ?? null });
+    // As-of facts: each of the 4 new issues is not started in Jira, so 4 more commitments.
+    note('discovery preview', preview?.counts.issues === 4 && preview.counts.commitments - preview.counts.notDoneAsOf === 8 && preview.counts.notDoneAsOf === 4 && preview.counts.needConfirmation === 2, { counts: preview?.counts, attention: preview?.attention?.length ?? null });
     const created = await createScope(deps, app, def);
     note('scope created', !!created.scopeId, { counts: created.counts });
     const scopeId = created.scopeId;
     const id = (/** @type {string} */ k) => String(key[k].id);
     const cid = {
       engEst: `j:${id('eng')}:est`, mktEst: `j:${id('mkt')}:est`, salesDue: `j:${id('sales')}:due`,
-      release: preview.updates.find((/** @type {any} */ u) => u.commitment.kind === 'RELEASE')?.cid,
+      release: preview.updates.find((/** @type {any} */ u) => u.commitment.kind === 'RELEASE' && u.commitment.source?.type === 'text')?.cid,
       legal: preview.updates.find((/** @type {any} */ u) => u.commitment.source?.type === 'text' && u.commitment.kind === 'PRECEDENCE')?.cid,
       legalToMkt: preview.updates.find((/** @type {any} */ u) => u.commitment.source?.type === 'jira-link' && u.commitment.subject.from === `e:${id('legal')}:f`)?.cid,
     };

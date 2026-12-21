@@ -81,7 +81,9 @@ export async function applyToJira(deps, principal, input) {
   }
   if (items.length === 0) return { applied: 0, fields: [], writeBack: 'NOT_REQUESTED', note: 'Nothing in this agreement is a Jira field Impasse can set. Change other sources where they live.' };
   const io = ioOf(deps.io);
-  const startFieldId = (await deps.store.get('settings', JIRA_FIELDS))?.startFieldId ?? null;
+  // The field the scope was read with, as refresh does; the site setting only for older scopes.
+  const scope = proposal.scopeId ? await deps.store.get('scope', proposal.scopeId) : null;
+  const startFieldId = scope?.definition?.startFieldId ?? (await deps.store.get('settings', JIRA_FIELDS))?.startFieldId ?? null;
   const results = [];
   for (const it of items.slice(0, 12)) results.push(await applyOne(deps, io, principal, view.receiptId, it, startFieldId));
   const st = await writeBackStatus(deps.store, view.receiptId, items.map((i) => i.cid));

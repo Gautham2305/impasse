@@ -72,7 +72,7 @@ export const CALLER_VISIBLE = Object.freeze({
   basis: 'caller_visible',
   authoritative: false,
   coverage: 'caller_visible_only',
-  note: 'This covers the commitments you can view. Acceptance is checked against the full ledger and may be refused.',
+  note: "This shows only what you can open. Agreements are checked against everything, including items you can't open, so one that looks fine here can still be refused.",
 });
 export const AUTHORITATIVE = Object.freeze({ basis: 'authoritative', authoritative: true });
 
