@@ -7,7 +7,8 @@ import { applyUpdates } from '../src/services/sync.js';
 import { readHead } from '../src/store/ledger.js';
 import { MACRO_KEY } from '../src/domain/sourcemap.js';
 
-const jiraIssue = (id, key, fields) => ({ id, key, fields: { summary: key, project: { key: key.split('-')[0], name: key }, updated: '2026-12-16T10:00:00.000+0000', assignee: { accountId: `acct-${key}` }, ...fields } });
+// As Jira returns them: requested fields that are empty come back as null (a cleared value).
+const jiraIssue = (id, key, fields) => ({ id, key, fields: { summary: key, project: { key: key.split('-')[0], name: key }, updated: '2026-12-16T10:00:00.000+0000', assignee: { accountId: `acct-${key}` }, duedate: null, timeoriginalestimate: null, customfield_10015: null, issuelinks: [], ...fields } });
 
 async function seedSmall(w) {
   const ev = (t) => [{ id: `e:${t}:s`, kind: 'start', task: t, label: t }, { id: `e:${t}:f`, kind: 'finish', task: t, label: t }];
@@ -149,4 +150,16 @@ test('a page reading that depends on the scope subject survives a re-read withou
   await refreshSources(deps, [cid]); // no scope passed, as from accept or the sweep
   const c = (await readHead(w.store)).commitments.find((x) => x.id === cid);
   assert.equal(c.status, 'UNCONFIRMED', 'still a live reading, not SOURCE_DELETED');
+});
+
+test('a field Jira no longer returns (time tracking switched off) keeps its commitment (2026-12-21)', async () => {
+  const w = world();
+  const ev = [{ id: 'e:1:s', kind: 'start', task: '1', label: '1' }, { id: 'e:1:f', kind: 'finish', task: '1', label: '1' }];
+  await applyUpdates(w.deps('app'), [{ cid: 'j:1:est', commitment: { kind: 'DURATION', subject: { task: '1' }, value: 5, strength: 'HARD', status: 'CONFIRMED', src: 'i:1' }, fingerprint: 'x', sourceVersion: 1, event: ev }]);
+  const withoutField = jiraIssue('1', 'PLAT-1', {});
+  delete withoutField.fields.timeoriginalestimate;
+  await refreshSources({ ...w.deps('app'), readIssues: async () => [withoutField], readPages: async () => [] }, ['j:1:est']);
+  assert.equal((await w.store.get('commitment', 'j:1:est')).status, 'CONFIRMED');
+  await refreshSources({ ...w.deps('app'), readIssues: async () => [jiraIssue('1', 'PLAT-1', {})], readPages: async () => [] }, ['j:1:est']);
+  assert.equal((await w.store.get('commitment', 'j:1:est')).status, 'SOURCE_DELETED', 'returned as null: cleared');
 });

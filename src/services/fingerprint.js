@@ -76,6 +76,7 @@ export async function refreshSources(deps, cids, o = {}) {
     for (const u of mapped.updates) {
       if (!want.has(u.cid)) continue;
       if (!startFieldId && u.cid.endsWith(':start')) continue; // field unknown here: never infer a deletion
+      if (u.absent && u.unknown) continue; // field not returned at all: keep the recorded value
       updates.push(u.absent ? { cid: u.cid, deleted: true } : { cid: u.cid, value: u.commitment.value, ownerId: u.ownerId, fingerprint: u.fingerprint, sourceVersion: u.sourceVersion });
     }
     // A link that disappeared although both its issues were read → SOURCE_DELETED.

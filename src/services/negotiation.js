@@ -312,8 +312,10 @@ export async function approvalView(deps, principal, proposalId) {
   const preview = await callerPreview(deps, principal, b.state, p.changes);
   const vm = await visibleModel(deps.oracle, principal, b.state);
   const visibleGraph = compile(vm.model);
+  const visibleEvents = new Set(vm.model.events.map((/** @type {any} */ e) => e.id));
+  const blind = blindOwnChanges(p, b, principal, vm, visibleEvents);
   const shownChanges = p.changes
-    .filter((/** @type {any} */ c) => (c.op === 'edit' ? vm.visibleCids.has(c.cid) : true))
+    .filter((/** @type {any} */ c) => (c.op === 'edit' ? vm.visibleCids.has(c.cid) : touchedEvents(c.commitment).every((ev) => visibleEvents.has(ev))))
     .map((/** @type {any} */ c) => {
       if (c.op !== 'edit') return { op: 'add', kind: c.commitment.kind, subject: c.commitment.subject, value: c.commitment.value };
       const cur = vm.model.commitments.find((/** @type {any} */ x) => x.id === c.cid);
@@ -331,9 +333,33 @@ export async function approvalView(deps, principal, proposalId) {
     assumptions: p.assumptions,
     preview,
     youMustApprove: !!mine,
-    bindingHash: mine?.hash ?? null,
-    bindingCode: mine?.code ?? null,
+    canApprove: !!mine && blind === null,
+    cannotApproveReason: mine && blind ? blind.summary : null,
+    bindingHash: mine && blind === null ? mine.hash : null,
+    bindingCode: mine && blind === null ? mine.code : null,
     notice: APPROVAL_NOTICE,
+  };
+}
+
+/**
+ * Why `principal` may not approve: a change they approve as owner is one they cannot
+ * view (access lost since the proposal, or never had it), or their access could not
+ * be checked. Null when they can view all of it. Declining is always allowed.
+ * @param {any} p @param {any} b current bindings @param {string} principal
+ * @param {{visibleCids:Set<string>, oracleErrors:number}} vm @param {Set<string>} visibleEvents
+ * @returns {{code:string, summary:string}|null}
+ */
+function blindOwnChanges(p, b, principal, vm, visibleEvents) {
+  if (!p.requiredApprovers.includes(principal)) return null;
+  if (vm.oracleErrors > 0) return { code: 'SOURCE_AUTH_UNAVAILABLE', summary: "Couldn't confirm your access to the sources. Nothing was approved." };
+  const own = p.changes.filter((/** @type {any} */ c) =>
+    c.op === 'edit' ? b.details.get(c.cid)?.owner?.accountId === principal : (c.commitment.owner?.accountId ?? p.proposerId) === principal,
+  );
+  const hidden = own.filter((/** @type {any} */ c) => (c.op === 'edit' ? !vm.visibleCids.has(c.cid) : !touchedEvents(c.commitment).every((ev) => visibleEvents.has(ev))));
+  if (hidden.length === 0) return null;
+  return {
+    code: 'CANNOT_VIEW_CHANGE',
+    summary: `You can't view ${hidden.length === 1 ? 'a commitment' : `${hidden.length} commitments`} this approval would change, so it can't be approved blind. Ask for access to the source, or decline.`,
   };
 }
 
@@ -364,6 +390,10 @@ export async function approve(deps, principal, input) {
       }
       const b = await currentBindings(deps, p);
       const mine = /** @type {any} */ (b.byApprover.get(principal));
+      // No blind approvals: an approver must be able to view every change they approve as owner.
+      const vm = await visibleModel(deps.oracle, principal, b.state);
+      const blind = blindOwnChanges(p, b, principal, vm, new Set(vm.model.events.map((/** @type {any} */ e) => e.id)));
+      if (blind) return { ok: false, ...blind };
       if (input.bindingHash !== mine.hash) {
         return { ok: false, code: 'BINDING_CHANGED', summary: 'The proposal or its consequences changed. Review it again before approving.', bindingCode: mine.code };
       }

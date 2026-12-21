@@ -15,12 +15,31 @@ const fit = (text, width) => {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
 
-/** x for the start of a day index (bars span whole days). */
+/**
+ * x for the start of a day index (bars span whole days). Short plans get at least
+ * 14 px a day; long ones shrink to fit and scroll sideways past that, so a plan of
+ * years never draws thousands of day ticks or a page-wide image.
+ */
 function scale(min, max, width) {
   const gutter = gutterOf(width);
-  const day = Math.max(14, (width - gutter - 24) / Math.max(1, max - min));
-  return { day, x: (d) => gutter + (d - min) * day };
+  const span = Math.max(1, max - min);
+  const floor = span <= 60 ? 14 : span <= 180 ? 6 : span <= 730 ? 2 : 0.4;
+  const day = Math.max(floor, (width - gutter - 24) / span);
+  return { day, contentWidth: Math.max(width, Math.ceil(gutter + span * day + 24)), x: (d) => gutter + (d - min) * day };
 }
+
+/** Days between axis labels: the smallest step that leaves about 64 px per label. */
+const STEPS = [1, 2, 7, 14, 28, 91, 182, 365, 730, 1826];
+const stepFor = (day) => STEPS.find((k) => k * day >= 64) ?? 3652;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Feb 2027" for coarse axes. */
+const monthYear = (d) => {
+  const t = new Date(d * 86400000);
+  return `${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()}`;
+};
+
+/** The most rows drawn; the proof's tasks and the promise come first. */
+export const MAX_ROWS = 60;
 
 /**
  * The Proof Canvas: lanes, task bars at their earliest provable dates, the
@@ -37,7 +56,20 @@ export default function Canvas({ canvas, proof, active, onActive }) {
     return () => ro.disconnect();
   }, []);
 
-  const rows = canvas.rows.filter((r) => r.start || r.finish);
+  const dated = useMemo(() => canvas.rows.filter((r) => r.start || r.finish), [canvas.rows]);
+  const rows = useMemo(() => {
+    if (dated.length <= MAX_ROWS) return dated;
+    const first = new Set();
+    for (const l of proof?.lines ?? []) {
+      const e = canvas.edges.find((x) => x.cid === l.commitmentId);
+      for (const ev of e ? [e.from, e.to] : []) { const m = /^e:(.+):/.exec(ev); if (m) first.add(m[1]); }
+    }
+    const pm = /^e:(.+):/.exec(canvas.promise?.milestone ?? '');
+    if (pm) first.add(pm[1]);
+    const keep = new Set(dated.filter((r) => first.has(r.id)).slice(0, MAX_ROWS).map((r) => r.id));
+    for (const r of dated) { if (keep.size >= MAX_ROWS) break; keep.add(r.id); }
+    return dated.filter((r) => keep.has(r.id));
+  }, [dated, proof, canvas.edges, canvas.promise]);
   const layout = useMemo(() => {
     const ds = [];
     for (const r of rows) {
@@ -60,7 +92,7 @@ export default function Canvas({ canvas, proof, active, onActive }) {
     );
   }
 
-  const { min, max, day, x } = layout;
+  const { min, max, day, x, contentWidth } = layout;
   const height = AXIS + rows.length * ROW + 16;
   const rowIndex = new Map(rows.map((r, i) => [r.id, i]));
   const yOf = (i) => AXIS + i * ROW + ROW / 2;
@@ -82,9 +114,14 @@ export default function Canvas({ canvas, proof, active, onActive }) {
   const proofTasks = new Set();
   for (const s of steps) for (const ev of [s.edge.from, s.edge.to]) { const m = /^e:(.+):/.exec(ev); if (m) proofTasks.add(m[1]); }
 
+  const labelEvery = stepFor(day);
+  const shadeWeekends = day >= 8;
   const days = [];
-  for (let d = min; d <= max; d++) days.push(d);
-  const labelEvery = day >= 34 ? 1 : day >= 20 ? 2 : 7;
+  for (let d = min; d <= max; d++) {
+    const wd = labelDate(d).slice(0, 3);
+    if ((d - min) % labelEvery === 0 || (shadeWeekends && (wd === 'Sat' || wd === 'Sun'))) days.push(d);
+  }
+  const tickText = (d) => (labelEvery === 1 ? `${labelDate(d).slice(0, 3)} ${labelDate(d).split(' ')[2].replace(',', '')}` : labelEvery >= 28 ? monthYear(d) : short(d));
   const p = canvas.promise;
   const promisedX = p?.promised ? x(parseDate(p.promised)) : null;
   const earliestX = p?.earliest ? x(parseDate(p.earliest)) : null;
@@ -99,18 +136,16 @@ export default function Canvas({ canvas, proof, active, onActive }) {
   return (
     // Scrolls sideways when the plan is long, so it has to be reachable by keyboard.
     <div className="canvas" ref={ref} tabIndex={0} role="region" aria-label="Timeline">
-      <svg width={width} height={height} role="img" aria-label={`Proof Canvas. ${summary}`}>
+      <svg width={contentWidth} height={height} role="img" aria-label={`Proof Canvas. ${summary}`}>
         <g className="axis">
           {days.map((d) => {
             const wd = labelDate(d).slice(0, 3);
-            const weekend = wd === 'Sat' || wd === 'Sun';
+            const labelled = (d - min) % labelEvery === 0;
             return (
               <g key={d}>
-                {weekend && <rect className="weekend" x={x(d)} y={AXIS - 6} width={day} height={height - AXIS} />}
-                <line className="tick" x1={x(d)} x2={x(d)} y1={AXIS - 6} y2={height - 8} />
-                {(d - min) % labelEvery === 0 && (
-                  <text className="tick-label" x={x(d) + 4} y={AXIS - 14}>{labelEvery === 1 ? `${wd} ${labelDate(d).split(' ')[2].replace(',', '')}` : short(d)}</text>
-                )}
+                {shadeWeekends && (wd === 'Sat' || wd === 'Sun') && <rect className="weekend" x={x(d)} y={AXIS - 6} width={day} height={height - AXIS} />}
+                {labelled && <line className="tick" x1={x(d)} x2={x(d)} y1={AXIS - 6} y2={height - 8} />}
+                {labelled && <text className="tick-label" x={x(d) + 4} y={AXIS - 14}>{tickText(d)}</text>}
               </g>
             );
           })}
@@ -118,7 +153,7 @@ export default function Canvas({ canvas, proof, active, onActive }) {
 
         {rows.map((r, i) => (
           <g key={r.id} className="lane">
-            {i > 0 && rows[i - 1].lane !== r.lane && <line className="lane-sep" x1={0} x2={width} y1={AXIS + i * ROW} y2={AXIS + i * ROW} />}
+            {i > 0 && rows[i - 1].lane !== r.lane && <line className="lane-sep" x1={0} x2={contentWidth} y1={AXIS + i * ROW} y2={AXIS + i * ROW} />}
             <text className="lane-name" x={12} y={yOf(i) - 4}>{r.lane || ' '}</text>
             <text className="task-name" x={12} y={yOf(i) + 12}>{fit(r.label, width)}<title>{r.label}</title></text>
           </g>
@@ -188,6 +223,7 @@ export default function Canvas({ canvas, proof, active, onActive }) {
           );
         })}
       </svg>
+      {rows.length < dated.length && <p className="subtle canvas-note">Showing {rows.length} of {dated.length} items: the proof's items and the promise first. The full list is in the proof and the scope's commitments.</p>}
     </div>
   );
 }

@@ -21,10 +21,11 @@ function Approval({ a, onDone }) {
         {a.changes.map((c, i) => <Text key={i}>{c.op === 'edit' ? `${c.label}: ${c.from} → ${c.value}` : `New ${String(c.kind).toLowerCase()} commitment`}</Text>)}
         {a.includesChangesYouCannotView && <Text>Includes changes you can't view.</Text>}
         <Text>{a.notice}</Text>
-        <Text>Binding code {a.bindingCode}</Text>
+        {a.canApprove === false && a.cannotApproveReason && <SectionMessage appearance="warning"><Text>{a.cannotApproveReason}</Text></SectionMessage>}
+        {a.bindingCode && <Text>Binding code {a.bindingCode}</Text>}
         {result ? <Text>{result.summary}</Text> : (
           <Inline space="space.100">
-            <Button appearance="primary" isDisabled={busy} onClick={() => decide('approve')}>Approve revision {a.revision}</Button>
+            {a.canApprove !== false && <Button appearance="primary" isDisabled={busy} onClick={() => decide('approve')}>Approve revision {a.revision}</Button>}
             <Button isDisabled={busy} onClick={() => decide('decline')}>Decline</Button>
           </Inline>
         )}

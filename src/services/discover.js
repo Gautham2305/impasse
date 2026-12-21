@@ -10,10 +10,12 @@ import { applyUpdates, SYNC_BATCH_MAX } from './sync.js';
 
 export const SCOPE_INDEX = 'scope-index';
 const MAX_PAGES = 20;
+/** Issues one scope reads. A query that matches more is cut and the preview says so. */
+export const MAX_SCOPE_ISSUES = 200;
 
 /**
  * @typedef {{name:string, jql:string, pages?:{pageId:string, subjectKey?:string|null}[]}} ScopeDef
- * @typedef {{asUserSearch:(jql:string, extra:string[])=>Promise<any[]>, asUserDateFields:()=>Promise<{id:string,name:string}[]>}} JiraPort
+ * @typedef {{asUserSearch:(jql:string, extra:string[], max?:number)=>Promise<any[]>, asUserDateFields:()=>Promise<{id:string,name:string}[]>}} JiraPort
  * @typedef {{asUserReadPages:(ids:string[])=>Promise<any[]>}} ConfluencePort
  */
 
@@ -27,6 +29,7 @@ export function validateDef(def) {
   const pages = Array.isArray(def.pages) ? def.pages : [];
   if (pages.length > MAX_PAGES) throw new ImpasseError('INVALID_INPUT', `A scope can include at most ${MAX_PAGES} pages.`);
   for (const p of pages) if (!/^\d{1,20}$/.test(String(p?.pageId ?? ''))) throw new ImpasseError('INVALID_INPUT', 'Page ids are numbers.');
+  for (const p of pages) if (p?.subjectKey && !/^[A-Z][A-Z0-9_]{1,9}-\d{1,7}$/.test(String(p.subjectKey).toUpperCase())) throw new ImpasseError('INVALID_INPUT', 'Enter the issue as a key, such as KEY-12.');
   return { name, jql, pages: pages.map((/** @type {any} */ p) => ({ pageId: String(p.pageId), subjectKey: p.subjectKey ? String(p.subjectKey).toUpperCase() : null })) };
 }
 
@@ -38,7 +41,9 @@ export async function discoverPreview(deps, rawDef) {
   const def = validateDef(rawDef);
   const fields = await deps.jira.asUserDateFields().catch(() => []);
   const startFieldId = fields.find((f) => /^start date$/i.test(f.name))?.id ?? null;
-  const issues = await deps.jira.asUserSearch(def.jql, startFieldId ? [startFieldId] : []);
+  const found = await deps.jira.asUserSearch(def.jql, startFieldId ? [startFieldId] : [], MAX_SCOPE_ISSUES + 1);
+  const truncated = found.length > MAX_SCOPE_ISSUES;
+  const issues = found.slice(0, MAX_SCOPE_ISSUES);
   const mapped = mapIssues(issues, { startFieldId });
   const pages = def.pages.length ? await deps.confluence.asUserReadPages(def.pages.map((p) => p.pageId)) : [];
   const updates = mapped.updates.filter((u) => !u.absent);
@@ -67,6 +72,8 @@ export async function discoverPreview(deps, rawDef) {
       commitments: updates.length,
       needConfirmation: updates.filter((u) => u.commitment.status === 'UNCONFIRMED').length + attention.length,
       couldNotRead: invalid.length,
+      truncated,
+      maxIssues: MAX_SCOPE_ISSUES,
     },
   };
 }

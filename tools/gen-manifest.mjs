@@ -32,7 +32,7 @@ export function buildManifest({ appId, harness = false, confluenceTestData = fal
         name: 'Impasse',
         description: 'Checks whether commitments across Jira and Confluence can all hold, proves it, and negotiates the smallest way out.',
         prompt: 'resource:agent;prompt.txt',
-        conversationStarters: ['Can we promise Feb 3 for SALES-88?', 'Why is the Atlas launch impossible?', 'What needs my approval?'],
+        conversationStarters: ['What needs my approval?', 'List my Impasse scopes and whether each one holds', 'Explain why my scope is impossible and the smallest fix'],
         actions: TOOLS.map((t) => t.key),
         skills: ['commitment-preflight', 'negotiate-resolution'],
       }],

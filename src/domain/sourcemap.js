@@ -75,17 +75,20 @@ export function mapIssues(issues, opts = {}) {
         return null;
       }
     };
+    // A field missing from the response (time tracking switched off, field hidden) says
+    // nothing about its value: `unknown` absents are never read as a cleared value.
+    const missing = (/** @type {string} */ k) => !Object.prototype.hasOwnProperty.call(f, k);
     const due = date(f.duedate, 'due');
-    updates.push(due ? base(`j:${id}:due`, { kind: 'DEADLINE', subject: { event: `e:${id}:f` }, value: due }, FIELD_NAMES.due) : { cid: `j:${id}:due`, absent: true });
+    updates.push(due ? base(`j:${id}:due`, { kind: 'DEADLINE', subject: { event: `e:${id}:f` }, value: due }, FIELD_NAMES.due) : { cid: `j:${id}:due`, absent: true, unknown: missing('duedate') });
     const startRaw = opts.startFieldId ? f[opts.startFieldId] : null;
     const start = date(startRaw, 'start');
-    updates.push(start ? base(`j:${id}:start`, { kind: 'RELEASE', subject: { event: `e:${id}:s` }, value: start }, FIELD_NAMES.start) : { cid: `j:${id}:start`, absent: true });
+    updates.push(start ? base(`j:${id}:start`, { kind: 'RELEASE', subject: { event: `e:${id}:s` }, value: start }, FIELD_NAMES.start) : { cid: `j:${id}:start`, absent: true, unknown: !opts.startFieldId || missing(opts.startFieldId) });
     const est = f.timeoriginalestimate;
     if (Number.isSafeInteger(est) && est > 0) {
       const days = Math.ceil(est / 28800);
       if (days <= 3650) updates.push({ ...base(`j:${id}:est`, { kind: 'DURATION', subject: { task: id }, value: days }, FIELD_NAMES.est), assumption: ESTIMATE_ASSUMPTION });
       else invalid.push({ ref: `${i.key}:estimate`, reason: 'INVALID_NUMBER', src: `i:${id}` });
-    } else updates.push({ cid: `j:${id}:est`, absent: true });
+    } else updates.push({ cid: `j:${id}:est`, absent: true, unknown: missing('timeoriginalestimate') });
     for (const l of f.issuelinks ?? []) {
       if (!isBlocksType(l?.type) || seenLinks.has(String(l.id))) continue;
       const other = l.outwardIssue ?? l.inwardIssue;
@@ -125,16 +128,36 @@ function walk(node, fn) {
   for (const c of node.content ?? []) walk(c, fn);
 }
 
+/**
+ * Text for inline nodes people use in policies: the date picker (a UTC-midnight
+ * timestamp, written as YYYY-MM-DD), a smart link to a Jira issue (its key),
+ * mentions and status labels. Anything else contributes nothing.
+ * @param {any} m
+ */
+function inlineText(m) {
+  if (m.type === 'date') {
+    const ms = Number(m.attrs?.timestamp);
+    return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString().slice(0, 10) : '';
+  }
+  if (m.type === 'inlineCard' || m.type === 'blockCard') {
+    const key = /\/browse\/([A-Z][A-Z0-9_]{1,9}-\d{1,7})(?:[/?#]|$)/.exec(String(m.attrs?.url ?? ''))?.[1];
+    return key ?? '';
+  }
+  if (m.type === 'mention' || m.type === 'status') return String(m.attrs?.text ?? '');
+  return '';
+}
+
 /** Plain text of an ADF document, one block per line. @param {any} adf */
 export function adfText(adf) {
   /** @type {string[]} */
   const blocks = [];
   walk(adf, (n) => {
-    if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'listItem' || n.type === 'tableCell') {
+    if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'listItem' || n.type === 'tableCell' || n.type === 'taskItem' || n.type === 'decisionItem') {
       let t = '';
       walk(n, (m) => {
         if (m.type === 'text') t += m.text ?? '';
         if (m.type === 'hardBreak') t += ' ';
+        t += inlineText(m);
       });
       t = t.trim();
       // every block is its own sentence (headings and cells have no full stop)
@@ -206,7 +229,16 @@ export function mapMacros(page, keyToId) {
 export function mapReadings(page, keyToId) {
   const pageOwner = page.ownerId ? { accountId: String(page.ownerId) } : null;
   const text = adfText(page.adf);
-  const { candidates, truncated } = extractReadings(text, { defaultSubjectKey: page.subjectKey ?? undefined });
+  const { candidates: raw, truncated } = extractReadings(text, { defaultSubjectKey: page.subjectKey ?? undefined });
+  // "UTF-8" or "ISO-8601" look like issue keys. A key counts only if its project is one of
+  // the scope's projects; an unknown key of a scope project still needs a human (NEEDS_SUBJECT).
+  const projects = new Set([...keyToId.keys(), ...(page.subjectKey ? [page.subjectKey] : [])].map((k) => k.split('-')[0]));
+  const candidates = raw.map((c) => {
+    const keys = c.issueKeys.filter((k) => projects.has(k.split('-')[0]));
+    if (keys.length === c.issueKeys.length) return c;
+    const issueKeys = keys.length ? keys : page.subjectKey ? [page.subjectKey] : [];
+    return { ...c, issueKeys, flags: issueKeys.length ? c.flags.filter((f) => f !== 'NEEDS_SUBJECT') : [...new Set([...c.flags, 'NEEDS_SUBJECT'])] };
+  });
   /** @type {any[]} */
   const updates = [];
   /** @type {any[]} */

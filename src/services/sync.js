@@ -14,7 +14,7 @@ import { TxnConflictError } from '../store/errors.js';
 export const SYNC_BATCH_MAX = 17; // 25 − head − journal − fence − headroom (A5)
 
 /**
- * @typedef {{cid:string, commitment?:any, event?:any[], deleted?:boolean, value?:any, ownerId?:string|null, fingerprint?:string, contextHash?:string, sourceVersion?:number|string, unavailable?:boolean}} SourceUpdate
+ * @typedef {{cid:string, commitment?:any, event?:any[], deleted?:boolean, value?:any, ownerId?:string|null, fingerprint?:string, contextHash?:string, sourceVersion?:number|string, unavailable?:boolean, assumption?:string}} SourceUpdate
  */
 
 /**
@@ -37,7 +37,7 @@ export async function applyUpdates(deps, updates, o = {}) {
       const cur = byId.get(u.cid);
       if (!cur) {
         if (!u.commitment || u.deleted) continue;
-        const d = { ...u.commitment, id: u.cid, rev: 1, fingerprint: u.fingerprint ?? null, contextHash: u.contextHash ?? null, sourceVersion: u.sourceVersion ?? null, observedAt: deps.now() };
+        const d = { ...u.commitment, ...(u.assumption ? { assumption: u.assumption } : {}), id: u.cid, rev: 1, fingerprint: u.fingerprint ?? null, contextHash: u.contextHash ?? null, sourceVersion: u.sourceVersion ?? null, observedAt: deps.now() };
         byId.set(u.cid, headOf(d));
         ops.push(detailOp(d, null));
         changed.push(u.cid);

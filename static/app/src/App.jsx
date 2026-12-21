@@ -301,7 +301,8 @@ function Inbox({ onBack, openReceipt }) {
             </ul>
             {it.includesChangesYouCannotView && <p className="subtle">Includes changes you can't view.</p>}
             <p className="subtle">{it.notice}</p>
-            <p className="code">Binding code <strong>{it.bindingCode}</strong></p>
+            {it.canApprove === false && it.cannotApproveReason && <Banner tone="warning">{it.cannotApproveReason}</Banner>}
+            {it.bindingCode && <p className="code">Binding code <strong>{it.bindingCode}</strong></p>}
             {r ? (
               <>
                 <Banner tone={r.ok ? 'success' : 'error'}>{r.summary}</Banner>
@@ -310,7 +311,7 @@ function Inbox({ onBack, openReceipt }) {
             ) : (
               <div className="actions">
                 <button type="button" className="btn subtle-btn" onClick={() => decide(it, 'decline')}>Decline</button>
-                <button type="button" className="btn primary" onClick={() => decide(it, 'approve')}>Approve revision {it.revision}</button>
+                {it.canApprove !== false && <button type="button" className="btn primary" onClick={() => decide(it, 'approve')}>Approve revision {it.revision}</button>}
               </div>
             )}
           </article>
@@ -392,9 +393,10 @@ function NewScope({ onCreated }) {
   const [name, setName] = useState('');
   const [jql, setJql] = useState('');
   const [pages, setPages] = useState('');
+  const [subjectKey, setSubjectKey] = useState('');
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
-  const def = () => ({ name, jql, pages: pages.split(/[\s,]+/).filter(Boolean).map((pageId) => ({ pageId })) });
+  const def = () => ({ name, jql, pages: pages.split(/[\s,]+/).filter(Boolean).map((pageId) => ({ pageId, subjectKey: subjectKey.trim() || undefined })) });
   const look = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -410,15 +412,28 @@ function NewScope({ onCreated }) {
   return (
     <form className="panel form" onSubmit={look}>
       <h2>New scope from your work</h2>
-      <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Atlas launch" maxLength={80} required /></label>
-      <label>Jira issues (JQL)<input value={jql} onChange={(e) => setJql(e.target.value)} placeholder='project = ATLAS AND labels = launch' required /></label>
-      <label><span>Confluence page ids <span className="subtle">(optional, comma separated)</span></span><input value={pages} onChange={(e) => setPages(e.target.value)} inputMode="numeric" /></label>
+      <p className="subtle">
+        Impasse reads each issue's due date, Start date, original estimate (8 hours count as one calendar day) and "blocks" links,
+        plus dated rules written on Confluence pages, such as "at least 10 days after KEY-1". Nothing is recorded until you create the scope.
+      </p>
+      <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Spring release" maxLength={80} required /></label>
+      <label>Jira issues (JQL)<input value={jql} onChange={(e) => setJql(e.target.value)} placeholder='project = KEY AND statusCategory != Done' required /></label>
+      <label><span>Confluence page ids <span className="subtle">(optional, comma separated; the number in the page address)</span></span><input value={pages} onChange={(e) => setPages(e.target.value)} inputMode="numeric" /></label>
+      {pages.trim() && (
+        <label><span>Issue the pages' rules are about <span className="subtle">(optional; used when a rule names no issue)</span></span><input value={subjectKey} onChange={(e) => setSubjectKey(e.target.value.toUpperCase())} placeholder="KEY-12" maxLength={30} /></label>
+      )}
       <div className="actions">
         <button type="submit" className="btn subtle-btn" disabled={busy || !name || !jql}>{busy && !preview ? 'Looking…' : 'Preview'}</button>
         {preview?.ok && <button type="button" className="btn primary" disabled={busy} onClick={create}>Create scope</button>}
       </div>
       {preview && (preview.ok
-        ? <p className="subtle">{preview.data.counts.issues} issues · {preview.data.counts.commitments ?? 0} commitments · {preview.data.counts.needConfirmation} need confirmation</p>
+        ? (
+          <>
+            <p className="subtle">{preview.data.counts.issues} issues · {preview.data.counts.commitments ?? 0} commitments · {preview.data.counts.needConfirmation} need confirmation{preview.data.counts.couldNotRead ? ` · ${preview.data.counts.couldNotRead} couldn't be read` : ''}</p>
+            {preview.data.counts.truncated && <Banner tone="warning">The query matches more than {preview.data.counts.maxIssues} issues. Only the first {preview.data.counts.maxIssues} would be read: narrow the query so nothing that matters is left out.</Banner>}
+            {preview.data.counts.issues > 0 && (preview.data.counts.commitments ?? 0) === 0 && <Banner tone="warning">These issues have no due dates, start dates, estimates or "blocks" links, so there is nothing to check yet.</Banner>}
+          </>
+        )
         : <Banner tone="error">{preview.summary}</Banner>)}
     </form>
   );

@@ -98,3 +98,26 @@ test('a renamed Blocks link type is still a dependency; other types are not (gen
   assert.equal(linked({ name: 'Relates', inward: 'relates to', outward: 'relates to' }).length, 0);
   assert.equal(linked({ name: 'Cloners', inward: 'is cloned by', outward: 'clones' }).length, 0);
 });
+
+test('policy pages: date pickers, smart links, task items are read; UTF-8 is not an issue key (2026-12-21)', () => {
+  const adf = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Launch of ' }, { type: 'inlineCard', attrs: { url: 'https://example.atlassian.net/browse/LEGAL-7' } }, { type: 'text', text: ' no later than ' }, { type: 'date', attrs: { timestamp: String(Date.UTC(2027, 1, 1)) } }, { type: 'text', text: '.' }] },
+    { type: 'taskList', content: [{ type: 'taskItem', content: [{ type: 'text', text: 'Export files as UTF-8 by 2027-03-01' }] }] },
+  ] };
+  assert.match(adfText(adf), /Launch of LEGAL-7 no later than 2027-02-01\./);
+  const keyToId = new Map([['LEGAL-7', '10107'], ['PLAT-101', '10101']]);
+  const r = mapReadings({ id: '77', version: 1, adf, subjectKey: 'PLAT-101', ownerId: 'o' }, keyToId);
+  const byQuote = (q) => r.updates.find((u) => u.commitment.source.quote.includes(q));
+  assert.deepEqual(byQuote('Launch of').commitment.subject, { event: 'e:10107:f' });
+  assert.equal(byQuote('Launch of').commitment.value, '2027-02-01');
+  assert.deepEqual(byQuote('UTF-8').commitment.subject, { event: 'e:10101:f' }, 'UTF-8 ignored; the page subject applies');
+});
+
+test('a field missing from the response is never read as cleared (2026-12-21)', () => {
+  const noTracking = { id: '5', key: 'A-5', fields: { summary: 'x', project: { key: 'A', name: 'A' }, updated: '2026-12-15T10:00:00.000+0000', duedate: null, issuelinks: [] } };
+  const m = mapIssues([noTracking], { startFieldId: 'customfield_1' });
+  const by = new Map(m.updates.map((u) => [u.cid, u]));
+  assert.equal(by.get('j:5:est').unknown, true, 'time tracking off: unknown');
+  assert.equal(by.get('j:5:start').unknown, true, 'start field not returned: unknown');
+  assert.equal(by.get('j:5:due').unknown, false, 'due date returned as null: cleared');
+});

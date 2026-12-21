@@ -135,3 +135,33 @@ test('idempotency key returns the same proposal', async () => {
   assert.equal(a.proposalId, b.proposalId);
   assert.ok(b.idempotent);
 });
+
+test('no blind approvals: an owner who cannot view their own changed commitment cannot approve it (2026-12-21)', async () => {
+  // sample-legal owns the policy commitment; its page is hidden from them after the proposal.
+  const w = world({ hidden: { 'sample-legal': new Set(['p:9001']) } });
+  await seedAtlas(w);
+  const p = await propose(w.deps('sample-sales'), 'sample-sales', { changes: resolve });
+  const lv = await view(w, 'sample-legal', p.proposalId);
+  assert.equal(lv.youMustApprove, true);
+  assert.equal(lv.canApprove, false);
+  assert.equal(lv.bindingHash, null, 'no binding to approve with');
+  assert.match(lv.cannotApproveReason, /can't view/);
+  assert.equal(lv.includesChangesYouCannotView, true);
+  const mv = await view(w, 'sample-marketing', p.proposalId);
+  const forged = await approve(w.deps('sample-legal'), 'sample-legal', { proposalId: p.proposalId, bindingHash: mv.bindingHash, decision: 'approve' });
+  assert.equal(forged.code, 'CANNOT_VIEW_CHANGE');
+  const stored = await w.store.get('proposal', p.proposalId);
+  assert.ok(!stored.approvals['sample-legal'], 'nothing recorded');
+  assert.equal((await approve(w.deps('sample-legal'), 'sample-legal', { proposalId: p.proposalId, decision: 'decline' })).state, 'DECLINED', 'declining is always possible');
+});
+
+test('approval view never shows an addition anchored on an event the approver cannot view (2026-12-21)', async () => {
+  const w = world({ hidden: { 'sample-legal': new Set(['i:10103']) } });
+  await seedAtlas(w);
+  const changes = [{ op: 'edit', cid: 'c:sample-legal:policy', value: 7 }, { op: 'add', commitment: { kind: 'DEADLINE', subject: { event: 'e:10103:f' }, value: '2027-06-01' } }];
+  const p = await propose(w.deps('sample-sales'), 'sample-sales', { changes });
+  const lv = await view(w, 'sample-legal', p.proposalId);
+  assert.equal(lv.includesChangesYouCannotView, true);
+  assert.ok(!JSON.stringify(lv.changes).includes('10103'), 'hidden issue id not disclosed');
+  assert.equal(lv.canApprove, true, 'the approver can still view the change they own');
+});
