@@ -294,3 +294,5 @@ The head is site-wide, and an issue shared by several scopes is stored once. A s
 | Forge security review scanners (FSRT, OpenGrep) | **Not run.** The packaged Windows script needs PowerShell 7 (`MaximumRetryCount`) and downloads two binaries from GitHub, which needs the developer's approval. The review of today's diff was by reading code (approvals, receipt view, discovery, write-back) | Not run |
 | Visual check inside Jira and Confluence | **Not done by the agent**: the built-in browser cannot sign in to Atlassian and no Chrome extension is connected. Mock preview only | Unverified |
 | Light/dark theme | Theme follows Jira through the bridge; not testable in the mock | Unverified |
+| Development **4.20.0** deployed (per-person share, logging, canvas and receipt fixes) | `forge lint` clean; eligible for Runs on Atlassian. Not re-run live after this deploy | Live dev (deploy only) |
+| Production environment variables (`forge variables list -e production`) | "There are no variables in the production environment": the dev harness switch and the LLM allowlist are absent, so both are off | Production (read-only check) |
