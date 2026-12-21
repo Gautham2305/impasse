@@ -9,11 +9,17 @@ import { ImpasseError, TxnConflictError } from '../store/errors.js';
 import { applyUpdates, SYNC_BATCH_MAX } from './sync.js';
 import { readHead, encodeModel } from '../store/ledger.js';
 import { LIMITS, sizeOf } from '../store/entities.js';
+import { getMany } from '../store/many.js';
 
 export const SCOPE_INDEX = 'scope-index';
 const MAX_PAGES = 20;
 /** Issues one scope reads. A query that matches more is cut and the preview says so. */
 export const MAX_SCOPE_ISSUES = 200;
+/**
+ * Share of the site's ledger one person's scopes may add, in percent. Commitments are
+ * never removed, so without this one user could fill the site for everyone, for good.
+ */
+export const PERSON_SHARE_PCT = 60;
 
 /**
  * @typedef {{name:string, jql:string, asOf?:boolean, pages?:{pageId:string, subjectKey?:string|null}[]}} ScopeDef
@@ -99,6 +105,11 @@ export async function createScope(deps, principal, rawDef) {
   if (preview.counts.fits === false) {
     throw new ImpasseError('CAPACITY', `This scope would take the site's commitment ledger to ${preview.counts.capacityAfterPct}% of its capacity. Narrow the query; nothing was recorded.`, { usedPct: preview.counts.capacityUsedPct, afterPct: preview.counts.capacityAfterPct });
   }
+  const addedPct = Math.max(0, (preview.counts.capacityAfterPct ?? 0) - (preview.counts.capacityUsedPct ?? 0));
+  const usedByYou = await shareOf(deps.store, principal);
+  if (deps.store && usedByYou + addedPct > PERSON_SHARE_PCT) {
+    throw new ImpasseError('CAPACITY', `Your scopes already use ${usedByYou}% of this site's commitment capacity and this one would add ${addedPct}%. One person can use at most ${PERSON_SHARE_PCT}%, so others can still create scopes. Narrow the query; nothing was recorded.`, { usedByYou, addedPct, limitPct: PERSON_SHARE_PCT });
+  }
   const updates = preview.updates.map((u, i) => ({ ...u, event: i === 0 ? preview.events : [] }));
   if (updates.length === 0) updates.push({ cid: '__events_only__', event: preview.events });
   for (let i = 0; i < updates.length; i += SYNC_BATCH_MAX) {
@@ -115,6 +126,7 @@ export async function createScope(deps, principal, rawDef) {
     attention: preview.attention.slice(0, 50),
     invalid: preview.invalid.slice(0, 50),
     createdAt: deps.now(),
+    addedPct,
     lastReceiptHash: null,
   };
   await deps.store.transact([{ op: 'set', entity: 'scope', key: id, value: scope, cond: [{ attr: 'rev', op: 'notExists' }] }]);
@@ -143,6 +155,17 @@ export async function projectedCapacity(store, events, updates) {
   const used = size(head);
   const after = size({ events: [...ev.values()], commitments: [...cs.values()] });
   return { usedPct: Math.ceil((100 * used) / LIMITS.headBytes), afterPct: Math.ceil((100 * after) / LIMITS.headBytes), fits: after <= LIMITS.headBytes * 0.95 };
+}
+
+/**
+ * The share of the site's ledger, in percent, that `principal`'s scopes added when created.
+ * @param {any} store @param {string} principal
+ */
+export async function shareOf(store, principal) {
+  if (!store) return 0;
+  const ids = (await store.get('settings', SCOPE_INDEX))?.ids ?? [];
+  const scopes = await getMany(store, 'scope', ids);
+  return scopes.filter((sc) => sc?.ownerId === principal).reduce((n, sc) => n + (Number.isFinite(sc.addedPct) ? sc.addedPct : 0), 0);
 }
 
 /** @param {any} store @param {string} id */

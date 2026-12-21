@@ -189,8 +189,8 @@ test('capacity: a scope that would overfill the site ledger is refused before an
   const { createMemoryStore } = await import('../src/store/memory.js');
   const store = createMemoryStore();
   let t = Date.UTC(2026, 11, 21, 13);
-  const mk = (seed) => {
-    const ds = generate({ name: 'cap', items: 200, projects: 4, seed, promise: 'slack' });
+  const mk = (seed, items = 200) => {
+    const ds = generate({ name: 'cap', items, projects: 4, seed, promise: 'slack' });
     for (const x of ds.issues) x.fields.status = { name: 'To Do', statusCategory: { key: 'new' } };
     return ds;
   };
@@ -198,8 +198,14 @@ test('capacity: a scope that would overfill the site ledger is refused before an
   const first = await createScope(deps(mk(4001)), 'u', { name: 'one', jql: 'x' });
   assert.ok(first.counts.capacityAfterPct > 40 && first.counts.capacityAfterPct < 70, `one 200-issue scope: ${first.counts.capacityAfterPct}%`);
   const before = await readHead(store);
-  await assert.rejects(createScope(deps(mk(4002)), 'u', { name: 'two', jql: 'x' }), (e) => e.code === 'CAPACITY' && /nothing was recorded/.test(e.message));
+  // Another person's second large scope would overfill the site: refused up front.
+  await assert.rejects(createScope(deps(mk(4002)), 'v', { name: 'two', jql: 'x' }), (e) => e.code === 'CAPACITY' && /ledger to \d+%/.test(e.message) && /nothing was recorded/.test(e.message));
+  // The same person cannot take more than their share, even when the site has room.
+  await assert.rejects(createScope(deps(mk(4003, 60)), 'u', { name: 'three', jql: 'x' }), (e) => e.code === 'CAPACITY' && /One person can use at most 60%/.test(e.message));
   const after = await readHead(store);
   assert.equal(after.version, before.version, 'no partial scope left behind');
   assert.equal(after.commitments.length, before.commitments.length);
+  // Someone else still can.
+  const other = await createScope(deps(mk(4004, 30)), 'v', { name: 'four', jql: 'x' });
+  assert.ok(other.scopeId);
 });
