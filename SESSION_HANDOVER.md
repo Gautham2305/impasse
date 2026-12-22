@@ -14,7 +14,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 **Done.** Eight defects fixed (pickers, simulation table, date basis, four cases of one analysis colouring another's answers, receipts that could not be reopened). Atlas 2.0 fixtures on real Jira and Confluence data (`scripts/run-atlas.ps1 -Take <name> -Mode sources|ready`; idempotent). Lifecycle run live over MCP and the harness.
 
 **Open: needs the developer**
-1. Done 2026-12-22: two-account approval, receipt `rcpt:01MAEEQDKQB67SE5ZT03F9GEVE` valid. Next: account B approves the second MCP client (`node tools/mcp-second-client.mjs`) for the two-client and isolation re-runs.
+1. Done 2026-12-22: two-account approval, receipt `rcpt:01MAEEQDKQB67SE5ZT03F9GEVE` valid. Two-client competing promises and isolation (S7, L17, L3) also passed on 4.31.0.
 2. Edge, both accounts: DEMO_RUNBOOK.md scenes 2 to 6 on take `a`, then Rovo, the issue panel and the macro. This also validates the UI inside Atlassian.
 3. L16: docs/L16-PERMISSION-LOSS.md. Never approve 09EG-98FP.
 4. Production deploy, fresh install and distribution link: steps in 0e (corrected 2026-12-22). Then put the link in docs/JUDGE_GUIDE.md §1.
