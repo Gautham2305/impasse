@@ -486,7 +486,16 @@ New fictional items in four existing Jira projects that belong to different depa
 
 The Rovo agent and the Confluence macro now declare the same `mark.svg` as the issue panel (both icons are documented as supported). The file embeds the approved mark unchanged; the source image is byte-identical to the approved original. Lint is clean and the file is in the production package. **How it looks in Rovo and in the macro browser has not been seen yet.**
 
-### Production readiness (nothing deployed)
+### Production deployment (2026-12-22, about 17:38 IST)
+
+| Check | Result |
+|---|---|
+| `forge deploy -e production` from `.production/` (commit `bc45abd`) | Deployed as **2.0.0**, lint clean, eligible for Runs on Atlassian |
+| Production variables | None |
+| Existing production installations | None (`forge install list` shows only the development one) |
+| Fresh install, distribution link, any use of the production version | **Not run** |
+
+### Production readiness (before the deployment)
 
 - **Found:** `forge lint` refused the production manifest with 6 errors. It scans all of `src`, and the development fixture code calls Confluence endpoints whose scopes production does not request. A production deploy would have stopped there.
 - **Fixed:** `tools/prepare-production.mjs` builds `.production/` from committed code without the harness and fixture files. There, `forge lint -e production` reports no issues, the entry point loads with 15 exports and no harness, and a test checks that no remaining file needs the removed ones.

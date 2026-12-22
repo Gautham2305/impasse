@@ -9,7 +9,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ## 0h. Final release validation (2026-12-22; read this first)
 
-**Code.** Commits `c5a30c1` to `1075339`, then docs. Development is on **4.35.0**. Local only: no remote, nothing pushed. **Production is not deployed.** No scope change. Details, evidence and fixtures: VERIFICATION.md, "Final release validation". Demo script: [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
+**Code.** Commits `c5a30c1` to `1075339`, then docs. Development is on **4.35.0**. Local only: no remote, nothing pushed. **Production is 2.0.0 (from `bc45abd`), not installed anywhere yet.** No scope change. Details, evidence and fixtures: VERIFICATION.md, "Final release validation". Demo script: [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
 
 **Done.** Eight defects fixed (pickers, simulation table, date basis, four cases of one analysis colouring another's answers, receipts that could not be reopened). Atlas 2.0 fixtures on real Jira and Confluence data (`scripts/run-atlas.ps1 -Take <name> -Mode sources|ready`; idempotent). Lifecycle run live over MCP and the harness.
 

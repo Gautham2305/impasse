@@ -1,6 +1,6 @@
 # Production release: steps in order
 
-**Not authorised yet. Nothing here has been run.** Run each command in the app's Terminal panel (PowerShell), never Git Bash.
+**Steps 1 and 2 done on 2026-12-22 (authorised by the developer): production 2.0.0, built from `bc45abd`.** Steps 3 to 6 are open. Run each command in the app's Terminal panel (PowerShell), never Git Bash.
 
 1. **Build the package** from committed code (no test harness, no test-only permissions):
 
