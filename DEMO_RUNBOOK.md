@@ -82,7 +82,7 @@ Expect **Conflict**, promised Mon 1 Feb, earliest feasible **Sat 6 Feb**, **5 da
 | Move the launch to 6 Feb | Feasible |
 | Legal by 3 **and** overlap by 2 | Feasible on 1 Feb |
 
-Use the sliders for the last one. *Possible solutions* may suggest a different split of the same 5 days, such as overlap 4 and Legal 1. Both are correct.
+Use the sliders for the last one: **Shorten the wait** is Legal, **Allow overlap** is Marketing. *Possible solutions* may suggest a different split of the same 5 days, such as overlap 4 and Legal 1. Both are correct.
 
 Show **Simulation active** and **See updated verdict**. Nothing is recorded yet.
 

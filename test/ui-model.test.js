@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { sampleStatus } from '../src/services/sample.js';
 import { compileModel, solve } from '../static/app/src/solve.js';
 import {
-  verdictSummary, chainOf, relaxOf, sameRelax, buildJql, parsePageRef, valueText, leverVerb, amount, shortDay, PROPOSAL_STATE, RECEIPT_CHECKS,
+  verdictSummary, chainOf, relaxOf, sameRelax, buildJql, parsePageRef, valueText, leverLabel, amount, shortDay, PROPOSAL_STATE, RECEIPT_CHECKS,
 } from '../static/app/src/model.js';
 
 test('the Atlas conflict reads from the solver: Feb 1 promised, Feb 6 earliest, 5 days short', async () => {
@@ -91,8 +91,6 @@ test('values and changes read in plain language', () => {
   assert.equal(valueText('PRECEDENCE', 0), 'right after');
   assert.equal(valueText('PRECEDENCE', -2), '2 days of overlap');
   assert.equal(valueText('MAX_GAP', 3), 'at most 3 days');
-  assert.equal(leverVerb('DURATION', 5), 'Shorten by');
-  assert.equal(leverVerb('PRECEDENCE', 0), 'Add overlap of');
   assert.equal(amount(-2), '2-day overlap');
   assert.equal(amount(7), '7 days');
   assert.equal(shortDay(Date.UTC(2026, 11, 15, 10)), 'Dec 15, 2026');
@@ -100,6 +98,22 @@ test('values and changes read in plain language', () => {
   assert.ok(sameRelax({ a: 3, b: 0 }, { a: 3 }));
   assert.ok(!sameRelax({ a: 3 }, { a: 2 }));
   assert.equal(relaxOf({ type: 'COMBINED', feasible: false, changes: [] }), null);
+});
+
+test('simulation controls are named by what they do and to which work, not by the full rule', () => {
+  const ev = (task, title) => [{ id: `e:${task}:f`, task, kind: 'finish', label: title }, { id: `e:${task}:s`, task, kind: 'start', label: `${title} starts` }];
+  const events = [...ev('1', 'PLAT-1 Atlas 2.0: complete the release candidate'), ...ev('2', 'PLAT-2 Atlas 2.0: legal review'), ...ev('3', 'PLAT-3 Atlas 2.0: launch')];
+  const wait = leverLabel({ kind: 'PRECEDENCE', value: 10, subject: { from: 'e:1:f', to: 'e:2:f' } }, events);
+  assert.equal(wait.title, 'Shorten the wait');
+  assert.deepEqual(wait.about, [{ key: 'PLAT-1', name: 'Complete the release candidate' }, { key: 'PLAT-2', name: 'Legal review' }]);
+  assert.equal(leverLabel({ kind: 'PRECEDENCE', value: 0, subject: { from: 'e:2:f', to: 'e:3:s' } }, events).title, 'Allow overlap');
+  const promise = leverLabel({ kind: 'DEADLINE', value: '2027-02-01', promise: true, subject: { event: 'e:3:f' } }, events);
+  assert.equal(promise.title, 'Move the promised date later');
+  assert.equal(promise.about[0].name, 'Launch');
+  assert.equal(leverLabel({ kind: 'DURATION', value: 5, subject: { task: '2' } }, events).about[0].name, 'Legal review');
+  // Names that share no prefix stay whole, and an unknown item never shows a wrong name.
+  assert.equal(leverLabel({ kind: 'DURATION', value: 5, subject: { task: '1' } }, [...ev('1', 'A-1 Web: build'), ...ev('2', 'Legal approval')]).about[0].name, 'Web: build');
+  assert.deepEqual(leverLabel({ kind: 'DEADLINE', value: '2027-02-01', subject: { event: 'e:9:f' } }, events).about, []);
 });
 
 test('every proposal state and receipt check has words, and write-back is not a validity check', () => {

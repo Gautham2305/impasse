@@ -114,16 +114,41 @@ export function valueText(kind, value) {
 /** What a commitment's value limits, as a short prefix to the value. */
 export const KIND_TEXT = { DEADLINE: 'Finish by', RELEASE: 'Not before', DURATION: 'Takes at least', PRECEDENCE: 'Follows', MAX_GAP: 'Gap' };
 
-/** The verb for moving a lever by `d` days, by commitment kind. */
-export function leverVerb(kind, value) {
-  switch (kind) {
-    case 'DEADLINE': return 'Move later by';
-    case 'RELEASE': return 'Start earlier by';
-    case 'DURATION': return 'Shorten by';
-    case 'MAX_GAP': return 'Extend by';
-    case 'PRECEDENCE': return Number(value) <= 0 ? 'Add overlap of' : 'Shorten the wait by';
-    default: return 'Change by';
+/**
+ * Short names for the work in one analysis: task id to { name, key }. The issue key is
+ * split off, and a prefix every work item shares ("Atlas 2.0: ") is left out.
+ * @param {any[]} events model events ({ id, task, kind, label })
+ */
+export function shortNames(events) {
+  const out = new Map();
+  for (const e of events ?? []) {
+    if (e.kind !== 'finish') continue;
+    const m = String(e.label ?? '').match(/^([A-Z][A-Z0-9_]*-\d+)\s+(.+)$/);
+    out.set(e.task, { key: m ? m[1] : null, name: m ? m[2] : String(e.label ?? e.id) });
   }
+  const names = [...out.values()];
+  const prefix = names[0]?.name.match(/^[^:]+:\s+/)?.[0];
+  if (prefix && names.length > 1 && names.every((n) => n.name.startsWith(prefix) && n.name.length > prefix.length)) {
+    for (const n of names) n.name = n.name.slice(prefix.length);
+  }
+  for (const n of names) n.name = n.name.charAt(0).toUpperCase() + n.name.slice(1);
+  return out;
+}
+
+/**
+ * A simulation control in few words: what moving it does, and to which work.
+ * @param {any} c commitment ({ kind, value, subject }) @param {any[]} events model events
+ */
+export function leverLabel(c, events) {
+  const names = shortNames(events);
+  const at = (/** @type {string|undefined} */ id) => names.get((events ?? []).find((e) => e.id === id)?.task) ?? null;
+  const s = c.subject ?? {};
+  const one = s.task !== undefined ? names.get(s.task) ?? null : at(s.event);
+  const pair = [at(s.from), at(s.to)];
+  const about = pair[0] && pair[1] ? pair : one ? [one] : [];
+  const n = Number(c.value);
+  const title = { DEADLINE: c.promise ? 'Move the promised date later' : 'Move the due date later', RELEASE: 'Start earlier', DURATION: 'Shorten the work', MAX_GAP: 'Allow a longer gap', PRECEDENCE: n > 0 ? 'Shorten the wait' : n < 0 ? 'Allow more overlap' : 'Allow overlap' }[c.kind] ?? 'Change';
+  return { title, about };
 }
 
 /** Relaxation map for an option, or null when it can't be simulated as-is. @param {any} o */

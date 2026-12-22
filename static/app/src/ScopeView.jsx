@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useEffect } from 'react';
 import { call } from './api.js';
 import { compileModel, solve, leversOf, describeCommitment, relaxedValue, commitmentRows } from './solve.js';
-import { verdictSummary, chainOf, valueText, leverVerb, relaxOf, sameRelax, days, parseDate, shortDay, KIND_TEXT } from './model.js';
+import { verdictSummary, chainOf, valueText, leverLabel, relaxOf, sameRelax, days, parseDate, shortDay, KIND_TEXT } from './model.js';
 import { Banner, Icon, Lozenge, Skeleton, TopBar, useDelayed } from './ui.jsx';
 import OwnerPanel from './Owner.jsx';
 import Canvas from './Canvas.jsx';
@@ -207,33 +207,36 @@ function Solutions({ options, g, info, relax, live, onSimulate, onVerdict, onRes
   );
 }
 
-function Lever({ lever, c, value, beyond, onChange }) {
+function Lever({ lever, c, events, value, beyond, onChange }) {
   const max = beyond ? Math.max(lever.flex, 30) : lever.flex;
   const over = value > lever.flex;
   const id = `lever-${lever.cid.replace(/[^a-zA-Z0-9]/g, '-')}`;
+  const { title, about } = leverLabel(c.raw, events);
+  const names = about.map((a) => a.name).join(' → ');
+  const what = names ? `${title}: ${names}` : lever.text;
   let to = null;
   try { to = relaxedValue(c.raw, value); } catch { to = null; }
   const set = (n) => onChange(Math.max(0, Math.min(max, n)));
   return (
     <div className={`lever${over ? ' over' : ''}${value > 0 ? ' moved' : ''}`}>
       <div className="lever-head">
-        <label htmlFor={id}>{lever.text}</label>
-        <span className="lever-owner">{[c.source, c.team && `Owner: ${c.team}`].filter(Boolean).join('. ')}</span>
-      </div>
-      <div className="lever-values">
-        <span>Current <strong>{valueText(c.kind, c.raw.value)}</strong></span>
-        <span>Simulated <strong>{value === 0 ? 'unchanged' : to === null ? '—' : valueText(c.kind, to)}</strong></span>
+        <label htmlFor={id}>{title}</label>
+        <span className="lever-about">{names || lever.text}</span>
+        <span className="lever-owner">{[about.map((a) => a.key).filter(Boolean).join(' → '), c.team && `Owner: ${c.team}`].filter(Boolean).join(' · ')}</span>
       </div>
       <div className="lever-row">
-        <span className="lever-verb" id={`${id}-verb`}>{leverVerb(c.kind, c.raw.value)}</span>
-        <button type="button" className="btn icon-btn" onClick={() => set(value - 1)} disabled={value <= 0} aria-label={`One day less (${lever.text})`}><Icon name="minus" /></button>
-        <input id={id} type="range" min={0} max={max} step={1} value={value} aria-describedby={`${id}-verb ${id}-limit`}
+        <button type="button" className="btn icon-btn" onClick={() => set(value - 1)} disabled={value <= 0} aria-label={`One day less (${what})`}><Icon name="minus" /></button>
+        <input id={id} type="range" min={0} max={max} step={1} value={value} aria-label={what} aria-describedby={`${id}-values ${id}-limit`}
           onChange={(e) => set(Number(e.target.value))}
-          aria-valuetext={`${days(value)}; up to ${days(lever.flex)} negotiable`} />
-        <button type="button" className="btn icon-btn" onClick={() => set(value + 1)} disabled={value >= max} aria-label={`One day more (${lever.text})`}><Icon name="plus" /></button>
-        <output htmlFor={id} className="lever-out">{days(value)}</output>
+          aria-valuetext={`Changed by ${days(value)}; owner allows up to ${days(lever.flex)}`} />
+        <button type="button" className="btn icon-btn" onClick={() => set(value + 1)} disabled={value >= max} aria-label={`One day more (${what})`}><Icon name="plus" /></button>
+        <output htmlFor={id} className="lever-out">{value === 0 ? 'No change' : `By ${days(value)}`}</output>
       </div>
-      <p className="lever-limit" id={`${id}-limit`}>{over ? <><Icon name="warn" /> {days(value - lever.flex)} beyond the {days(lever.flex)} its owner declared negotiable</> : `Valid range 0 to ${days(lever.flex)}, as its owner declared.`}</p>
+      <div className="lever-values" id={`${id}-values`}>
+        <span>Now: <strong>{valueText(c.kind, c.raw.value)}</strong></span>
+        {value > 0 && <span>In this simulation: <strong>{to === null ? '—' : valueText(c.kind, to)}</strong></span>}
+      </div>
+      <p className="lever-limit" id={`${id}-limit`}>{over ? <><Icon name="warn" /> {days(value - lever.flex)} more than the {days(lever.flex)} the owner allows</> : `Owner allows up to ${days(lever.flex)}.`}</p>
     </div>
   );
 }
@@ -407,20 +410,20 @@ export default function ScopeView({ id, sample, onHome, openReceipt }) {
   const adjust = (conflict || levers.length > 0) && (
     <section className="block adjust" aria-labelledby="adjust-title">
         <h2 id="adjust-title" tabIndex={-1} ref={(el) => { adjustRef.current = el; }}>Adjust commitments</h2>
-        <p className="block-intro">{solutions ? 'Try your own values. The verdict and timeline update as you move them.' : 'Simulations run in your browser on the commitments you can view. Nothing changes in Jira or Impasse until a proposal is approved by every owner involved.'}</p>
+        <p className="block-intro">{solutions ? 'Move a slider to try a change. The verdict and timeline update as you go.' : 'Simulations run in your browser on the commitments you can view. Nothing changes in Jira or Impasse until a proposal is approved by every owner involved.'}</p>
         {levers.length === 0 && (
           <p className="subtle">None of the commitments you can view is marked negotiable, so there is nothing to adjust here. {conflict ? 'Moving the promise is still possible. ' : ''}Owners can mark their own commitments negotiable{sample ? '' : ' under Your commitments'}.</p>
         )}
         <div className="levers">
         {levers.map((l) => (
-          <Lever key={l.cid} lever={l} c={info.get(l.cid)} beyond={beyond} value={relax[l.cid] ?? 0}
+          <Lever key={l.cid} lever={l} c={info.get(l.cid)} events={base.model.events} beyond={beyond} value={relax[l.cid] ?? 0}
             onChange={(d) => { setRelax((r) => ({ ...r, [l.cid]: d })); setReview(false); setProposal(null); }} />
         ))}
         </div>
         {levers.length > 0 && (
           <label className="check">
             <input type="checkbox" checked={beyond} onChange={(e) => { setBeyond(e.target.checked); if (!e.target.checked) setRelax((r) => Object.fromEntries(Object.entries(r).map(([k, d]) => [k, Math.min(d, levers.find((x) => x.cid === k)?.flex ?? d)]))); }} />
-            <span>Allow changes beyond what owners declared negotiable</span>
+            <span>Try more days than the owners allow</span>
           </label>
         )}
         {live && !fromOption && <SimResult live={live} onVerdict={toVerdict} onReset={reset} />}

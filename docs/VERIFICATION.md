@@ -423,10 +423,10 @@ Commits `c5a30c1`, `608492f`, `1de7c54`, `a68d56d`, `2058648`, `1075339`. Each r
 
 | Stage | Result | Evidence |
 |---|---|---|
-| Discovery from Jira and Confluence | 5 issues, 1 page, 16 commitments, 1 needing confirmation | Live, by the harness and services. **The New analysis page in Jira was not operated on this version** |
-| Confirmation and flexibility | The rule stays unconfirmed until its owner confirms it | Live, by the harness (the app owned the sources at that moment) |
-| Contradiction and proof | 5 days short, earliest Sat, Feb 6, 2027 | Live, harness and MCP |
-| Simulations | Legal 3: 2 short. Overlap 4: 1 short. Legal 3 + overlap 2: holds. Launch moved to Feb 6: holds | Live, harness and MCP |
+| Discovery from Jira and Confluence | 5 issues, 1 page, 16 commitments, 1 needing confirmation | Live, by the harness and services. **PASS inside Jira on 4.31.0** through New analysis, reported by the developer |
+| Confirmation and flexibility | The rule stays unconfirmed until its owner confirms it. Flexibility set by accounts A and B | Live, by the harness. **PASS inside Jira on 4.31.0**, reported by the developer; the resulting analysis read back over MCP |
+| Contradiction and proof | 5 days short, earliest Sat, Feb 6, 2027 | Live, harness and MCP; on the filming analysis over MCP on 4.32.0. **PASS inside Jira on 4.31.0**, reported by the developer |
+| Simulations | Legal 3: 2 short. Overlap 4: 1 short. Legal 3 + overlap 2: holds. Launch moved to Feb 6: holds | Live, harness and MCP. **Combined simulation PASS inside Jira on 4.31.0** (1.8 ms), reported by the developer. The developer found the controls confusing; renamed in 4.32.0 (action, short work names, owner), checked in the local mock preview at desktop and phone width, not yet seen inside Jira |
 | Proposal and approval, one owner | Move the launch to Feb 6: proposed, approved and accepted as account A over MCP | Live |
 | Approval by two accounts | **PASS on 4.31.0.** Legal 10→7 and overlap 2: account A approved over MCP (code 83MT-F3ST), account B approved in Impasse in Jira (code HSYD-5KCH; codes are per approver). Receipt `rcpt:01MAEEQDKQB67SE5ZT03F9GEVE`, 16 commitments, 2 approvals, all five checks valid over MCP and in the UI. The offline verifier with the pinned key: VALID, PROVEN. Not applied to Jira. The analysis now holds on Feb 1 | Live. B's screens reported by the developer; the record and receipt checked by the agent |
 | Receipt | `rcpt:01MAEDC1MSYJMKP6GF6A0R056G`: all five checks valid when issued | Live |
@@ -442,6 +442,8 @@ Commits `c5a30c1`, `608492f`, `1de7c54`, `a68d56d`, `2058648`, `1075339`. Each r
 | Production manifest | Built in memory: no harness, no web trigger, no external hosts, and only `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app` | Local. **No production deploy or fresh install was done** |
 
 ### Checks on the final code
+
+After the 4.32.0 control change (UI only): 314 tests pass, 0 fail; typecheck, UI build, secret scan and `forge lint` clean. The live harness was not re-run on 4.32.0, because no server code changed.
 
 | Check | Result |
 |---|---|
