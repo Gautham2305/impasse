@@ -85,7 +85,7 @@ export default function OwnerPanel({ commitments, attention, describe, onChanged
       </ul>
       {waiting.length > 0 && (
         <p className="subtle">
-          Waiting for {[...new Set(waiting.map((c) => c.owner?.name ?? c.owner?.team ?? 'the page owner'))].join(', ')} to confirm {waiting.length} reading{waiting.length === 1 ? '' : 's'}.
+          Waiting for {[...new Set(waiting.map((c) => c.owner?.team ?? 'the page owner'))].join(', ')} to confirm {waiting.length} reading{waiting.length === 1 ? '' : 's'}.
         </p>
       )}
     </section>

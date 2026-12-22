@@ -56,7 +56,7 @@ export function commitmentRows(g, commitments, relax = {}) {
       value: now,
       simulated: d > 0 ? { value: valueText(c.kind, relaxedValue(c, d)), text: describeCommitment(g2, c), days: d } : null,
       source: c.source?.label ?? null, sourceType: c.source?.type ?? null,
-      owner: c.owner?.team ?? c.owner?.name ?? null,
+      owner: c.owner?.team ?? null,
       flex: c.strength === 'NEGOTIABLE' ? c.flex ?? 0 : null,
     };
   });

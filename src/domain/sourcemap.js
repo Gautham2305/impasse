@@ -91,7 +91,7 @@ export function mapIssues(issues, opts = {}) {
   for (const i of issues) {
     const f = i.fields ?? {};
     const acct = f.assignee?.accountId ?? f.reporter?.accountId ?? null;
-    ownerById.set(String(i.id), acct ? { accountId: acct, name: f.assignee?.displayName ?? f.reporter?.displayName ?? null, team: String(f.project?.name ?? f.project?.key ?? '') } : null);
+    ownerById.set(String(i.id), acct ? { accountId: acct, team: String(f.project?.name ?? f.project?.key ?? '') } : null);
   }
   for (const i of issues) {
     const id = String(i.id);
@@ -101,7 +101,7 @@ export function mapIssues(issues, opts = {}) {
     const lane = String(f.project?.name ?? f.project?.key ?? '');
     events.push({ id: `e:${id}:s`, kind: 'start', task: id, lane, label: `${label} starts` }, { id: `e:${id}:f`, kind: 'finish', task: id, lane, label });
     const owner = f.assignee?.accountId ?? f.reporter?.accountId ?? null;
-    const ownerObj = owner ? { accountId: owner, name: f.assignee?.displayName ?? f.reporter?.displayName ?? null, team: lane } : null;
+    const ownerObj = owner ? { accountId: owner, team: lane } : null;
     const version = Date.parse(f.updated ?? '') || 0;
     const base = (/** @type {string} */ cid, /** @type {any} */ c, /** @type {string} */ fieldName) => ({
       cid,

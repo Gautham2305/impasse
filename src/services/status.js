@@ -112,7 +112,7 @@ export function clientModel(m, principal) {
     events: m.events.map((e) => ({ id: e.id, label: e.label, kind: e.kind, task: e.task ?? null, lane: e.lane ?? null })),
     commitments: m.commitments.map((c) => ({
       id: c.id, kind: c.kind, subject: c.subject, value: c.value, strength: c.strength, flex: c.flex, cost: c.cost, status: c.status, promise: c.promise,
-      label: c.label, mine: !!principal && c.owner?.accountId === principal, owner: c.owner ? { name: c.owner.name ?? null, team: c.owner.team ?? null } : null,
+      label: c.label, mine: !!principal && c.owner?.accountId === principal, owner: c.owner ? { team: c.owner.team ?? null } : null,
       source: c.source ? { type: c.source.type, ref: c.source.ref, label: c.source.label } : null,
     })),
   };

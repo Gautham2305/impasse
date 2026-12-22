@@ -172,6 +172,12 @@ export async function snapshot(store, cids) {
 
 /** Detail write for one commitment (L2). @param {any} detail @param {number|null} prevRev@returns {TxnOp}  */
 export function detailOp(detail, prevRev) {
+  // People are stored as account IDs only. Records written before 2026-12-22 may hold a
+  // display name: it goes the next time the record is saved.
+  if (detail.owner && 'name' in detail.owner) {
+    const { name: _name, ...owner } = detail.owner;
+    detail = { ...detail, owner };
+  }
   return {
     op: 'set',
     entity: 'commitment',

@@ -338,7 +338,7 @@ export default function ScopeView({ id, sample, onHome, openReceipt }) {
   const info = useMemo(() => {
     const m = new Map();
     for (const c of state.data?.model?.commitments ?? []) {
-      m.set(c.id, { raw: c, kind: c.kind, text: g ? describeCommitment(g, c) : c.label, source: c.source?.label ?? null, team: c.owner?.team ?? c.owner?.name ?? null, flex: c.flex ?? 0, negotiable: c.strength === 'NEGOTIABLE' });
+      m.set(c.id, { raw: c, kind: c.kind, text: g ? describeCommitment(g, c) : c.label, source: c.source?.label ?? null, team: c.owner?.team ?? null, flex: c.flex ?? 0, negotiable: c.strength === 'NEGOTIABLE' });
     }
     return m;
   }, [state.data, g]);
