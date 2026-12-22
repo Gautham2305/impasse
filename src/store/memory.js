@@ -144,11 +144,11 @@ export function createMemoryStore() {
       }
       return out;
     },
-    /** One page of every record of an entity, in key order. @param {string} entity @param {string} [cursor] */
-    async list(entity, cursor) {
+    /** One page of an entity's records whose key starts with `start`, in key order. @param {string} entity @param {string} start @param {string} [cursor] */
+    async list(entity, start, cursor) {
       await Promise.resolve();
       const prefix = `${entity}\u0000`;
-      const keys = [...data.keys()].filter((x) => x.startsWith(prefix)).map((x) => x.slice(prefix.length)).sort().filter((x) => cursor === undefined || x > cursor);
+      const keys = [...data.keys()].filter((x) => x.startsWith(prefix)).map((x) => x.slice(prefix.length)).sort().filter((x) => x.startsWith(start)).filter((x) => cursor === undefined || x > cursor);
       const page = keys.slice(0, 5);
       return { rows: page.map((key) => ({ key, value: read(entity, key) })), cursor: keys.length > 5 ? page[4] : undefined };
     },

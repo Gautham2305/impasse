@@ -12,7 +12,8 @@
  * Only a hash of a closed ID is kept, so that re-reading Jira does not store it again.
  */
 import { hashOf } from '../domain/canonical.js';
-import { mutate, detailOp } from '../store/ledger.js';
+import { mutate, detailOp, readHead } from '../store/ledger.js';
+import { getMany, BATCH_GET_MAX } from '../store/many.js';
 import { TxnConflictError } from '../store/errors.js';
 
 export const PRIVACY_KEY = 'privacy';
@@ -27,16 +28,16 @@ const MANY = new Set(['requiredApprovers', 'needs']);
 const KEYED = 'approvals';
 const NOT_PEOPLE = new Set(['app', 'unknown', 'unidentified', CLOSED]);
 
-/** Entities that can name a person, how each root key starts, and the attribute that guards a rewrite. */
+/** Entities that can name a person, how each key starts (commitments come from the ledger head), and the attribute that guards a rewrite. */
 const HOLDERS = /** @type {const} */ ({
-  commitment: { guard: 'rev' },
-  scope: { guard: 'rev' },
-  proposal: { guard: 'stateVersion' },
+  commitment: { prefix: '', guard: 'rev' },
+  scope: { prefix: 'scope:', guard: 'rev' },
+  proposal: { prefix: 'prop:', guard: 'stateVersion' },
   approval_req: { prefix: 'apr:', guard: 'state' },
   journal: { prefix: 'jrn:', guard: 'version' },
   audit: { prefix: 'aud:', guard: 'kind' },
   outbox: { prefix: 'wb:', guard: 'ver' },
-  receipt: { guard: 'lifecycle' },
+  receipt: { prefix: 'rcpt:', guard: 'lifecycle' },
 });
 
 /** An Atlassian account ID that may be reported (not the app, a placeholder or the bundled sample). @param {unknown} v */
@@ -66,31 +67,54 @@ export function withoutAccounts(v, closed) {
   return v;
 }
 
-/** Live-test records share the entities under a key prefix; they are not this ledger's. @param {any} def @param {{key:string, value:any}} r */
-const ownRecord = (def, r) => (def.prefix ? r.key.startsWith(def.prefix) : r.value?.id === r.key);
+const THROTTLE_WAITS = [10_000, 20_000, 30_000];
+
+/** A read that waits when Forge's per-minute limit is reached, rather than failing the whole report. @template T @param {any} deps @param {() => Promise<T>} read @returns {Promise<T>} */
+async function patiently(deps, read) {
+  for (const wait of THROTTLE_WAITS) {
+    try {
+      return await read();
+    } catch (err) {
+      if (/** @type {any} */ (err)?.code !== 'RATE_LIMIT_EXCEEDED') throw err;
+      await (deps.sleep ?? ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms))))(wait);
+    }
+  }
+  return read();
+}
+
+/** Every record that can name a person, page by page. @param {any} deps */
+async function* records(deps) {
+  const cids = (await patiently(deps, () => readHead(deps.store))).commitments.map((c) => c.id);
+  for (let i = 0; i < cids.length; i += BATCH_GET_MAX) {
+    const chunk = cids.slice(i, i + BATCH_GET_MAX);
+    const got = await patiently(deps, () => getMany(deps.store, 'commitment', chunk));
+    for (const [j, value] of got.entries()) if (value) yield { entity: 'commitment', key: chunk[j], value };
+  }
+  for (const [entity, def] of Object.entries(HOLDERS)) {
+    if (!def.prefix) continue;
+    let cursor = /** @type {string|undefined} */ (undefined);
+    do {
+      const page = await patiently(deps, () => deps.store.list(entity, def.prefix, cursor));
+      for (const r of page.rows) yield { entity, key: r.key, value: r.value };
+      cursor = page.cursor;
+    } while (cursor);
+  }
+}
 
 /**
  * Every stored account ID, with the records that name each.
- * @param {any} store @returns {Promise<{holders: Map<string, {entity:string, key:string}[]>, oldest: number|null}>}
+ * @param {any} deps {store, sleep?} @returns {Promise<{holders: Map<string, {entity:string, key:string}[]>, oldest: number|null}>}
  */
-export async function storedAccounts(store) {
+export async function storedAccounts(deps) {
   /** @type {Map<string, {entity:string, key:string}[]>} */
   const holders = new Map();
   let oldest = /** @type {number|null} */ (null);
-  for (const [entity, def] of Object.entries(HOLDERS)) {
-    let cursor;
-    do {
-      const page = /** @type {any} */ (await store.list(entity, cursor));
-      for (const r of page.rows) {
-        if (!ownRecord(def, r)) continue;
-        if (entity === 'journal' && Number.isFinite(r.value.at)) oldest = Math.min(oldest ?? r.value.at, r.value.at);
-        for (const a of accountsIn(r.value)) {
-          if (!holders.has(a)) holders.set(a, []);
-          /** @type {any[]} */ (holders.get(a)).push({ entity, key: r.key });
-        }
-      }
-      cursor = page.cursor;
-    } while (cursor);
+  for await (const { entity, key, value } of records(deps)) {
+    if (entity === 'journal' && Number.isFinite(value.at)) oldest = Math.min(oldest ?? value.at, value.at);
+    for (const a of accountsIn(value)) {
+      if (!holders.has(a)) holders.set(a, []);
+      /** @type {any[]} */ (holders.get(a)).push({ entity, key });
+    }
   }
   return { holders, oldest };
 }
@@ -212,7 +236,7 @@ export async function runPrivacyReport(deps) {
   if (!deps.reportPersonalData) throw Object.assign(new Error('no reporting client'), { code: 'NO_REPORT_CLIENT' });
   const now = deps.now();
   const st = await deps.store.get('settings', PRIVACY_KEY);
-  const { holders, oldest } = await storedAccounts(deps.store);
+  const { holders, oldest } = await storedAccounts(deps);
   // IDs were read no earlier than the last completed cycle, or the first ledger entry.
   const updatedAt = new Date(st?.lastAt ?? oldest ?? now).toISOString();
   const ids = [...holders.keys()].sort();
@@ -223,7 +247,7 @@ export async function runPrivacyReport(deps) {
     // First stop the sync from storing the ID again, then erase; a second pass catches records written meanwhile.
     await saveState(deps.store, (cur) => ({ closed: [...new Set([...(cur?.closed ?? []), ...[...closed].map(closedHash)])] }));
     records += await erase(deps, closed, holders);
-    records += await erase(deps, closed, (await storedAccounts(deps.store)).holders);
+    records += await erase(deps, closed, (await storedAccounts(deps)).holders);
   }
   await saveState(deps.store, () => ({ lastAt: now, nextAt: now + CYCLE_MS }));
   return { reported: ids.length, updated: answers.filter((a) => a.status === 'updated').length, closed: closed.size, records };

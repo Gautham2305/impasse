@@ -133,9 +133,9 @@ export function createForgeStore({ log = (/** @type {any} */ _x) => {}, ns = und
         .map((/** @type {any} */ r) => ({ key: fromNsKey(ns, r.key), value: decode(r.value) }))
         .filter((/** @type {any} */ r) => r.key !== null);
     },
-    /** One page of every record of an entity, by its built-in key index. @param {string} entity @param {string} [cursor] */
-    async list(entity, cursor) {
-      let q = kvs.entity(entity).query().index('by-key').limit(100);
+    /** One page of an entity's records whose key starts with `prefix`, by its built-in key index. @param {string} entity @param {string} prefix @param {string} [cursor] */
+    async list(entity, prefix, cursor) {
+      let q = kvs.entity(entity).query().index('by-key').where(WhereConditions.beginsWith(k(prefix))).limit(50);
       if (cursor) q = q.cursor(cursor);
       const res = await q.getMany();
       return {

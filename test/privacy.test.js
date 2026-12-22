@@ -6,7 +6,7 @@ import { ENTITIES } from '../src/store/entities.js';
 import { readHead, snapshot } from '../src/store/ledger.js';
 import { getReceipt } from '../src/services/receiptview.js';
 import { sweep, runJob } from '../src/services/worker.js';
-import { PRIVACY_KEY, CYCLE_MS } from '../src/services/privacy.js';
+import { PRIVACY_KEY, CYCLE_MS, storedAccounts } from '../src/services/privacy.js';
 import { mapIssues } from '../src/domain/sourcemap.js';
 import { applyUpdates } from '../src/services/sync.js';
 
@@ -87,4 +87,17 @@ test('reports run once per 7 days, report no placeholder or sample identity, and
   w.advance(3_600_000);
   await sweep(d, push);
   assert.equal(pushed.length, 1);
+});
+
+test('the report waits when storage is throttled, and reads no other ledger', async () => {
+  const w = world();
+  await seedAtlas(w);
+  await applyUpdates(w.deps('app'), [{ cid: 'jl:sample-2', ownerId: 'acct-1', fingerprint: 'z', sourceVersion: 2 }]);
+  await w.store.transact([{ op: 'set', entity: 'audit', key: 'l13run:aud:1', value: { at: 1, kind: 'x', principal: 'acct-other' } }]);
+  let refusals = 2;
+  const waits = [];
+  const store = { ...w.store, list: async (...a) => { if (refusals-- > 0) throw Object.assign(new Error('x'), { code: 'RATE_LIMIT_EXCEEDED' }); return w.store.list(...a); } };
+  const { holders } = await storedAccounts({ store, sleep: async (ms) => { waits.push(ms); } });
+  assert.deepEqual([...holders.keys()], ['acct-1']);
+  assert.deepEqual(waits, [10_000, 20_000]);
 });

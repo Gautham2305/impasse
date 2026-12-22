@@ -17,6 +17,8 @@ import { membersOf } from './view.js';
 import { reportDue, runPrivacyReport } from './privacy.js';
 
 export const LEASE_MS = 120_000;
+/** The report may wait out Forge's read limit; its consumer stops at 300 s. */
+const PRIVACY_LEASE_MS = 300_000;
 const HOUR = 3_600_000;
 /** Opening a scope re-reads its sources at most once per this window. */
 export const OPEN_POLL_MS = 300_000;
@@ -61,7 +63,7 @@ export async function pollOnOpen(deps, scopeId, push) {
  * @param {any} deps @param {string} key @param {(key:string, delay?:number)=>Promise<void>} push
  */
 export async function runJob(deps, key, push) {
-  const c = await claim(deps.store, key, { now: deps.now(), leaseMs: LEASE_MS });
+  const c = await claim(deps.store, key, { now: deps.now(), leaseMs: key.startsWith('privacy:') ? PRIVACY_LEASE_MS : LEASE_MS });
   if (!c) return { skipped: true };
   try {
     if (c.job.type === 'refresh') {

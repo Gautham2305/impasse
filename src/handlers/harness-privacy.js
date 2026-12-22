@@ -46,7 +46,7 @@ export async function privacyChecks(deps, { report, site }) {
   /** @type {any[]} */
   let answers = [];
   const run = await runPrivacyReport({ ...d, reportPersonalData: async (/** @type {any[]} */ a) => (answers = await report(a.filter((x) => TEST.has(x.accountId)))) });
-  const { holders } = await storedAccounts(store);
+  const { holders } = await storedAccounts(d);
   const after = { shared: await open(shared), own: await open(own), verdict: await verdict(), pending: (await store.get('proposal', pending.proposalId)).state };
   // Jira still names the closed account: the ID must not come back, and nobody may approve for it.
   await applyUpdates(d, [{ cid: LEGAL, ownerId: CLOSED_TEST, fingerprint: 'fp:l2', sourceVersion: 3 }]);
@@ -58,7 +58,7 @@ export async function privacyChecks(deps, { report, site }) {
   r.pass = r.statuses.closed === 'closed' && r.statuses.active !== 'closed' && before.shared === 'VALID' && before.own === 'VALID' && after.shared === 'ERASED' && after.own === 'VALID'
     && after.verdict === before.verdict && after.pending === 'WITHDRAWN' && !r.closedIdLeft && r.activeKept && owner === null && change === 'INVALID_INPUT';
   if (site) {
-    const s = await storedAccounts(site);
+    const s = await storedAccounts({ store: site, sleep: d.sleep });
     const a = await report([...s.holders.keys()].map((accountId) => ({ accountId, updatedAt: new Date(s.oldest ?? Date.now()).toISOString() })));
     r.site = { accounts: s.holders.size, closed: a.filter((x) => x.status === 'closed').length, updated: a.filter((x) => x.status === 'updated').length };
   }
