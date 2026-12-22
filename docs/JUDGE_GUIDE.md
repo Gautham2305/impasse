@@ -4,10 +4,15 @@ Time needed: 5 minutes for the sample, 15 for your own data, 5 more for agents.
 
 ## 1. Install
 
-You need an Atlassian Cloud site with Jira. Confluence is optional: without it, Impasse still reads Jira fields and links, and Confluence policy pages are skipped.
+You need an Atlassian Cloud site with Jira. If you have none, Atlassian offers a [free developer site](https://www.atlassian.com/try/cloud/signup?product=confluence.ondemand,jira-software.ondemand&developer=true). Confluence is optional: without it, Impasse still reads Jira fields and links, and Confluence policy pages are skipped.
 
-1. Open the installation link: **`<distribution link — added at submission>`**.
-2. Choose your site and **Get app** / **Install**. Install it for Jira, and also for Confluence if you want policy pages and the macro.
+1. Open the installation link: **[Install Impasse](https://developer.atlassian.com/console/install/8047da57-dca4-4aa5-bd00-9be49f96b04b?signature=AYABeIRkNN%2BLBdD%2FOQsqmnj0gCMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB2YKVmKwjG%2BFGpQxjcz6mVgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDAzeP9pzST5r7mm%2FRgIBEIA7l1WgmN%2FoOgtV%2BLOYt7aAVippcrcRPO23rYMQddyI3fOLi%2Fv4dQZAaVi0wSVHiytxOzhfcAUDwUMahXYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH1iZg5t7qtk7ILwF3nZCz2AAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMa9RduWvOxY%2BKJEifAgEQgDviaZhYicx2TXfI6%2FY%2FObM9a6QqW4NGK6RzOcU704nXwiIIlWRSwIgcA%2F444iMbDBi4L5%2FXfM3wDfuSbAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAbZ8zGERrBG8fAELUwd1s0EAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy0OsxFSI4IL2qEzjUCARCAOwsqHNO81HLAJU9kCCXoTiIWyLj56PybTj5%2FhP9v77nVg2jHtmpAcUsCHDYlCh%2FygKOVUiwdYtMOu4tiAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFlzwGpZXxRagVzBPx05FG3%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADL5aM2BI7GFDsA7C1jQzkiCaREQ4s0xWrBbGyBLYJHg3UyHPqz5M1F8LknU2mfDI9Qm1t55%2BanuFnkDm6gKyLQ6y4I%3D&product=jira&product=confluence)**. If your viewer breaks the link, copy it whole:
+
+   ```text
+   https://developer.atlassian.com/console/install/8047da57-dca4-4aa5-bd00-9be49f96b04b?signature=AYABeIRkNN%2BLBdD%2FOQsqmnj0gCMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB2YKVmKwjG%2BFGpQxjcz6mVgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDAzeP9pzST5r7mm%2FRgIBEIA7l1WgmN%2FoOgtV%2BLOYt7aAVippcrcRPO23rYMQddyI3fOLi%2Fv4dQZAaVi0wSVHiytxOzhfcAUDwUMahXYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH1iZg5t7qtk7ILwF3nZCz2AAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMa9RduWvOxY%2BKJEifAgEQgDviaZhYicx2TXfI6%2FY%2FObM9a6QqW4NGK6RzOcU704nXwiIIlWRSwIgcA%2F444iMbDBi4L5%2FXfM3wDfuSbAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAbZ8zGERrBG8fAELUwd1s0EAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy0OsxFSI4IL2qEzjUCARCAOwsqHNO81HLAJU9kCCXoTiIWyLj56PybTj5%2FhP9v77nVg2jHtmpAcUsCHDYlCh%2FygKOVUiwdYtMOu4tiAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFlzwGpZXxRagVzBPx05FG3%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADL5aM2BI7GFDsA7C1jQzkiCaREQ4s0xWrBbGyBLYJHg3UyHPqz5M1F8LknU2mfDI9Qm1t55%2BanuFnkDm6gKyLQ6y4I%3D&product=jira&product=confluence
+   ```
+.
+2. Choose your site and **Get app** / **Install**. Install it for Jira, and also for Confluence if you want policy pages and the macro. You must be an admin of the site. Impasse asks for six permissions: read and write Jira work, read Confluence pages and content summaries, app storage, and reporting personal data to Atlassian (the weekly closed-account check).
 3. In Jira, open **Apps → Impasse** from the top bar. The first time, Forge asks you to **Allow access**. Impasse acts as you and sees only what you can see.
 
 Impasse runs entirely on Atlassian's infrastructure (Runs on Atlassian eligible). It sends no data outside Atlassian and uses no paid AI: all reasoning is a deterministic solver.
@@ -79,12 +84,12 @@ Expected results, each verified live on the development site:
 
 **External MCP** (Claude Code, Cursor or any OAuth 2.1 MCP client):
 
-1. External access is off by default for each installation. A site admin turns it on: admin.atlassian.com → **Apps → Sites → your site → Connected apps → Impasse → Tools**. This is an Atlassian setting; Impasse can't turn it on.
+1. External access is off by default for each installation. A site admin turns it on: admin.atlassian.com → **Apps → Sites → your site → Connected apps → Impasse → Tools**. Turn on the tools you want to expose. This is an Atlassian setting (in Preview), made separately for every site; Impasse can't turn it on.
 2. Add the server:
    ```
    claude mcp add --transport http impasse https://mcp.atlassian.com/forge/8047da57-dca4-4aa5-bd00-9be49f96b04b
    ```
-3. Sign in when the client opens the browser. The tools then act as you.
+3. Sign in when the client opens the browser, and pick the site. Only sites where Impasse is installed and external access is on are listed. The tools then act as you.
 4. Ask: *"Using Impasse, can SALES-1 be done by 2027-02-03?"* The agent calls `impasse-check-commitment` and gets IMPOSSIBLE with the proof and the earliest date, or HOLDS. Nothing is recorded by a check.
 
 There are 11 tools, the same ones Rovo and the UI use. Answers carry `basis: caller_visible` unless they are the ledger's own decision, and they never include commitments you can't view. A conflict with something hidden from you is reported as `CONFLICTED_RESTRICTED`, with no details.

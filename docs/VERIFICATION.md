@@ -539,3 +539,14 @@ Checked live on development; deployed to production as 3.0.0.
 | Runs on Atlassian | Eligible | `forge deploy`, 5.0.0 |
 | Hourly job starts the report by itself | Pass, 13:55 UTC: 4 reported, 2 refreshed, 0 closed, 0 records changed. The upgrade had moved the hourly schedule from about :45 to about :55 | Live, development 5.x |
 | Not verified | The erased-receipt message seen in a browser; any use of production 3.0.0 | |
+
+### Installation link and fresh install (2026-12-22, about 20:12 IST)
+
+| Check | Result |
+|---|---|
+| Link in `docs/JUDGE_GUIDE.md` | Identical to the one the developer supplied (string comparison) |
+| Link opened signed out | Reaches Atlassian's install page, then Atlassian's sign-in |
+| Separate demo site | **Blocked.** `forge site provision` returned `one-atlas-shxs`: Atlassian gives each developer one demo site, and that one holds the filming data. It was not deactivated |
+| Fresh install, version, permissions, Jira, Confluence, built-in demo | **Not run.** Needs a new site and the developer's sign-in |
+| External MCP endpoint | Answers, and asks for sign-in. Atlassian's documentation confirms it is off per installation until an admin turns it on. **Not tested on a production install** |
+| Orbit story ([ORBIT-RUNBOOK.md](ORBIT-RUNBOOK.md)) | 12 commitments; 4 days short; 3 and 2 alone fail; 2+2 and 3+1 hold; two approvals; receipt Valid. Run through the real services on simulated Jira data, **not** in a browser |
