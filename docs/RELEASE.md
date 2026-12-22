@@ -21,7 +21,7 @@ Set-Location D:\Codegeist\impasse\.production; forge lint -e production; forge d
    Expect "eligible for the Runs on Atlassian program". `forge variables list -e production` must stay empty.
 
 3. **Fresh install.** Best on a site that has never had Impasse, so the development install and its data can't mask a problem. Check: the install screen lists only six permissions (read and write Jira work, read Confluence pages and content summaries, app storage, report personal data); **Apps → Impasse** opens; **Allow access** works; **Explore the demo** shows 5 days short; a small analysis can be created; the Rovo agent and the macro show the Impasse logo.
-4. **Switch on external MCP** for that install: admin.atlassian.com → Apps → Sites → the site → Connected apps → Impasse → Tools. It is off by default for each installation. Then list the scopes from Claude.
+4. **Switch on external MCP** for that install: admin.atlassian.com → Apps → Sites → the site → Connected apps → Impasse → View app details → **Enable tools**. It is off by default for each installation. Then list the scopes from Claude.
 5. **Distribution link.** Developer console → Impasse → **Distribution** → Edit → **Sharing** (not "within organization": judges are outside it) → select Jira and Confluence → Save → copy the link.
 6. Put the link in `docs/JUDGE_GUIDE.md` §1 and in Devpost. Open it in a private window to check that it loads.
 

@@ -17,7 +17,7 @@ I found no earlier written notes for Orbit, so this follows the brief of 22 Dece
 
 Set these up off camera. They are not Orbit content.
 
-- [ ] **Site:** the fresh site with production 3.0.0, installed from the judge link. Not `one-atlas-shxs`, whose filming data stays untouched.
+- [ ] **Site:** `impasse-demo.atlassian.net`, with production 3.0.0 installed from the judge link. Jira asks for a first space template on this new site: choose one before recording, or make it the opening shot. Not `one-atlas-shxs`, whose filming data stays untouched.
 - [ ] **Two accounts:** A (Engineering, Security and Launch) and B (Marketing). Invite B to Jira and Confluence. Two browser windows, both signed in.
 - [ ] **An empty Jira project** with key `ORB`, and any Confluence space. A company-managed project is preferred.
 - [ ] **The Original estimate and Due date fields can be edited** on a work item. In a team-managed project, add *Time tracking* and *Due date* under the project's settings for the work type. Test on a throwaway item, not named Orbit, in another project.
@@ -153,6 +153,6 @@ Record only what the product shows. Orbit is fictional: say so in the video desc
 
 External access is off for each new installation. As site admin:
 
-1. Go to admin.atlassian.com → **Apps → Sites → this site → Connected apps → Impasse → Tools**, and turn on the tools.
+1. Go to admin.atlassian.com → **Apps → Sites → this site → Connected apps → Impasse → View app details**, and under **Tools** choose **Enable tools** (one button for all of them).
 2. Connect a client to `https://mcp.atlassian.com/forge/8047da57-dca4-4aa5-bd00-9be49f96b04b`.
 3. On the consent screen, **pick this site**, not `one-atlas-shxs`. The address is the same for both.

@@ -546,7 +546,12 @@ Checked live on development; deployed to production as 3.0.0.
 |---|---|
 | Link in `docs/JUDGE_GUIDE.md` | Identical to the one the developer supplied (string comparison) |
 | Link opened signed out | Reaches Atlassian's install page, then Atlassian's sign-in |
-| Separate demo site | **Blocked.** `forge site provision` returned `one-atlas-shxs`: Atlassian gives each developer one demo site, and that one holds the filming data. It was not deactivated |
-| Fresh install, version, permissions, Jira, Confluence, built-in demo | **Not run.** Needs a new site and the developer's sign-in |
-| External MCP endpoint | Answers, and asks for sign-in. Atlassian's documentation confirms it is off per installation until an admin turns it on. **Not tested on a production install** |
+| Separate demo site | `forge site provision` only returns `one-atlas-shxs` (one per developer; not deactivated). The developer created the free developer site `impasse-demo.atlassian.net` instead |
+| Fresh install through the link (20:22 IST) | **Pass.** Install screen lists exactly six permissions; Confluence is not ticked by default; installed for Jira and Confluence. `forge install list` and the admin page both show production, up to date (admin page: 3.0.0, Runs on Atlassian) |
+| Impasse in Jira | **Pass.** Listed under Apps in the sidebar; home and admin pages load; ledger empty. No separate *Allow access* prompt was seen |
+| Built-in demo | **Pass.** Promised Feb 1, earliest Feb 6, 5 days short |
+| Jira and Confluence access | Confluence page search found the site's real *Overview* page. Jira project search answered with no matches: the site has no projects yet, so **no analysis was created on this install** |
+| Issue panel, Confluence macro, Rovo agent on this install | **Not tested** (passed on the development site) |
+| Production logs, last 30 minutes | No entries, so no errors |
+| External MCP | Endpoint answers and asks for sign-in. On this install the admin page shows *Expose tools to MCP-compatible apps: Disabled*, with one **Enable tools** button. Left off; **not tested on a production install** |
 | Orbit story ([ORBIT-RUNBOOK.md](ORBIT-RUNBOOK.md)) | 12 commitments; 4 days short; 3 and 2 alone fail; 2+2 and 3+1 hold; two approvals; receipt Valid. Run through the real services on simulated Jira data, **not** in a browser |
