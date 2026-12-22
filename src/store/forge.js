@@ -133,6 +133,16 @@ export function createForgeStore({ log = (/** @type {any} */ _x) => {}, ns = und
         .map((/** @type {any} */ r) => ({ key: fromNsKey(ns, r.key), value: decode(r.value) }))
         .filter((/** @type {any} */ r) => r.key !== null);
     },
+    /** One page of every record of an entity, by its built-in key index. @param {string} entity @param {string} [cursor] */
+    async list(entity, cursor) {
+      let q = kvs.entity(entity).query().index('by-key').limit(100);
+      if (cursor) q = q.cursor(cursor);
+      const res = await q.getMany();
+      return {
+        rows: res.results.map((/** @type {any} */ r) => ({ key: fromNsKey(ns, r.key), value: decode(r.value) })).filter((/** @type {any} */ r) => r.key !== null),
+        cursor: res.nextCursor,
+      };
+    },
     /** @param {string} key @param {string} value */
     setSecret: (key, value) => kvs.setSecret(k(key), value),
     /** @param {string} key */

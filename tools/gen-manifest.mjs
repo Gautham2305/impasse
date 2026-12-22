@@ -83,7 +83,7 @@ export function buildManifest({ appId, harness = false, confluenceTestData = fal
       { key: 'admin', path: 'src/frontend/admin.jsx' },
       { key: 'macro', path: 'src/frontend/macro.jsx' },
     ],
-    permissions: { scopes: ['read:jira-work', 'write:jira-work', 'read:page:confluence', 'read:confluence-content.summary', 'storage:app', ...testDataScopes] },
+    permissions: { scopes: ['read:jira-work', 'write:jira-work', 'read:page:confluence', 'read:confluence-content.summary', 'storage:app', 'report:personal-data', ...testDataScopes] },
     app: {
       ...(appId ? { id: appId } : {}),
       // One installation, one storage and one ledger across both products.

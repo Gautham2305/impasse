@@ -7,6 +7,7 @@
  * never removed from the head: deleted sources become SOURCE_DELETED, a changed
  * quote context returns a reading to UNCONFIRMED, an owner change bumps rev.
  */
+import { closedAccounts } from './privacy.js';
 import { mutate, detailOp } from '../store/ledger.js';
 import { fencedJobOp, fenceCheckOp } from '../store/jobs.js';
 import { TxnConflictError } from '../store/errors.js';
@@ -26,6 +27,13 @@ export const SYNC_BATCH_MAX = 17; // 25 − head − journal − fence − headr
  */
 export async function applyUpdates(deps, updates, o = {}) {
   if (updates.length > SYNC_BATCH_MAX) throw new Error(`sync batch too large (${updates.length})`);
+  // An account Atlassian reported closed is not stored again when its source is re-read.
+  const isClosed = await closedAccounts(deps.store);
+  updates = updates.map((u) => {
+    const owner = u.commitment?.owner;
+    if (!isClosed(u.ownerId) && !isClosed(owner?.accountId)) return u;
+    return { ...u, ...(isClosed(u.ownerId) ? { ownerId: null } : {}), ...(isClosed(owner?.accountId) ? { commitment: { ...u.commitment, owner: { ...owner, accountId: null } } } : {}) };
+  });
   return mutate(deps.store, async (state) => {
     const byId = new Map(state.commitments.map((c) => [c.id, c]));
     const events = new Map(state.events.map((e) => [e.id, e]));

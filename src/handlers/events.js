@@ -9,13 +9,14 @@
 import { Queue } from '@forge/events';
 import { createForgeStore } from '../store/forge.js';
 import { onSourceHint, runJob, sweep } from '../services/worker.js';
+import { reportPersonalData } from '../adapters/privacy.js';
 import { log } from './deps.js';
 
 const queue = new Queue({ key: 'impasse-work' });
 const push = async (/** @type {string} */ key, /** @type {number} */ delay = 0) => {
   await queue.push({ body: { key }, ...(delay > 0 ? { delayInSeconds: Math.min(delay, 900) } : {}) });
 };
-const deps = () => ({ store: createForgeStore({ log }), now: () => Date.now(), sleep: (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)), log });
+const deps = () => ({ store: createForgeStore({ log }), now: () => Date.now(), sleep: (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)), log, reportPersonalData });
 
 /** Pure: product event → source hints. Exported for tests. @param {any} e */
 export function hintsFromEvent(e) {

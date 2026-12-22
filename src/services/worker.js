@@ -14,6 +14,7 @@ import { revalidate } from './revalidate.js';
 import { expireProposals } from './negotiation.js';
 import { runNotify } from './notify.js';
 import { membersOf } from './view.js';
+import { reportDue, runPrivacyReport } from './privacy.js';
 
 export const LEASE_MS = 120_000;
 const HOUR = 3_600_000;
@@ -85,6 +86,11 @@ export async function runJob(deps, key, push) {
       await complete(deps.store, c, [], { now: deps.now() });
       return { done: true, outcome: r.outcome };
     }
+    if (c.job.type === 'privacy') {
+      const r = await runPrivacyReport(deps);
+      await complete(deps.store, c, [], { now: deps.now() });
+      return { done: true, outcome: 'REPORTED', ...r };
+    }
     await complete(deps.store, c, [], { now: deps.now() });
     return { done: true, outcome: 'UNKNOWN_TYPE' };
   } catch (err) {
@@ -103,7 +109,8 @@ export async function runJob(deps, key, push) {
 
 /**
  * Hourly sweep: settle abandoned LLM reservations, expire proposals, re-push
- * due jobs (lost events, expired leases), schedule receipt revalidation.
+ * due jobs (lost events, expired leases), schedule receipt revalidation and, every
+ * 7 days, the personal data report.
  * @param {any} deps @param {(key:string, delay?:number)=>Promise<void>} push
  */
 export async function sweep(deps, push) {
@@ -122,6 +129,10 @@ export async function sweep(deps, push) {
       await push(jobKey);
       scheduled++;
     }
+  }
+  if (deps.reportPersonalData) {
+    const key = await reportDue(deps.store, now);
+    if (key && (await enqueue(deps.store, { key, type: 'privacy', payload: {}, now })).created) await push(key);
   }
   return { swept, expired, repushed: due.length, scheduled };
 }

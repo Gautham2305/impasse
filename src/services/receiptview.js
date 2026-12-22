@@ -24,16 +24,19 @@ export async function getReceipt(deps, principal, receiptId) {
   if (!rec) throw NOT_FOUND();
   const current = new Map();
   const anchors = new Set();
-  const details = await getMany(deps.store, 'commitment', rec.body.commitments.map((/** @type {any} */ c) => c.id));
-  for (const [i, c] of rec.body.commitments.entries()) {
+  const cids = rec.lifecycle === 'ERASED' ? rec.cids : rec.body.commitments.map((/** @type {any} */ c) => c.id);
+  const details = await getMany(deps.store, 'commitment', cids);
+  for (const [i, cid] of cids.entries()) {
     const d = details[i];
     if (!d) throw NOT_FOUND(); // provenance unknown → cannot prove visibility
     for (const a of anchorsOf(d.src)) anchors.add(a);
-    current.set(c.id, d);
+    current.set(cid, d);
   }
   if (anchors.size === 0) throw NOT_FOUND();
   const seen = await deps.oracle.visible(principal, [...anchors]);
   if (![...anchors].every((a) => seen.has(a))) throw NOT_FOUND();
+  // Said only to someone who could have opened the receipt.
+  if (rec.lifecycle === 'ERASED') throw new ImpasseError('ERASED', 'This receipt was erased for privacy: it named someone whose Atlassian account is closed. The dates agreed in it still apply.', { issuedAt: rec.issuedAt });
   const wb = await writeBackStatus(deps.store, rec.id, rec.body.commitments.map((/** @type {any} */ c) => c.id));
   const status = { ...(await receiptStatus(deps.store, rec, current)), writeBack: wb.writeBack };
   const ring = await deps.store.get('settings', KEYRING_KEY);
@@ -70,6 +73,7 @@ export async function scopeReceipts(deps, principal, scopeId) {
   const ids = rows.map((/** @type {any} */ r) => r.value.id).sort().reverse().slice(0, LISTED);
   const seen = await Promise.all(ids.map((/** @type {string} */ id) => getReceipt(deps, principal, id).catch((e) => {
     if (e instanceof ImpasseError && e.code === 'NOT_FOUND') return null;
+    if (e instanceof ImpasseError && e.code === 'ERASED') return { receiptId: id, issuedAt: new Date(/** @type {any} */ (e).details?.issuedAt ?? 0).toISOString(), valid: false, statusLine: 'Erased for privacy' };
     throw e;
   })));
   return { receipts: seen.flatMap((r) => (r ? [{ receiptId: r.receiptId, issuedAt: r.issuedAt, valid: r.valid, statusLine: r.statusLine }] : [])) };

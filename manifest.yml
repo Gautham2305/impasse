@@ -364,6 +364,7 @@ permissions:
     - "read:page:confluence"
     - "read:confluence-content.summary"
     - "storage:app"
+    - "report:personal-data"
     - "write:page:confluence"
     - "read:space:confluence"
 app:
