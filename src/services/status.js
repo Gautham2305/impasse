@@ -10,6 +10,8 @@ import { summarize, statement, HOLDS_DISCLAIMER } from '../domain/explain.js';
 import { resolutions, optimalityLabel } from '../domain/resolve.js';
 import { formatDate, labelDate, D_MIN, D_MAX } from '../domain/dates.js';
 import { validateCommitment, InvalidCommitmentError } from '../domain/model.js';
+import { affectedGraph } from '../domain/components.js';
+import { touchedEvents } from '../domain/ids.js';
 import { readHead } from '../store/ledger.js';
 import { ImpasseError } from '../store/errors.js';
 import { visibleModel, membersOf, withDetails, CALLER_VISIBLE } from './view.js';
@@ -168,7 +170,7 @@ export async function checkCommitment(deps, principal, candidate) {
     }
     throw err;
   }
-  const g = compile({ events: vm.model.events, commitments: [...vm.model.commitments, c] });
+  const { graph: g } = affectedGraph({ events: vm.model.events, commitments: [...vm.model.commitments, c] }, touchedEvents(c));
   const v = analyze(g);
   return { ...summarize(g, v), ...CALLER_VISIBLE };
 }

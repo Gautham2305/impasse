@@ -23,7 +23,7 @@ import { ulid, touchedEvents } from '../domain/ids.js';
 import { hashOf, shortCode } from '../domain/canonical.js';
 import { compile } from '../domain/compile.js';
 import { validateCommitment, InvalidCommitmentError } from '../domain/model.js';
-import { acceptCheck, cidsInComponentsOf } from '../domain/components.js';
+import { acceptCheck, affectedGraph, cidsInComponentsOf } from '../domain/components.js';
 import { analyze, schedule } from '../domain/solver.js';
 import { summarize } from '../domain/explain.js';
 import { formatDate } from '../domain/dates.js';
@@ -205,7 +205,9 @@ async function callerPreview(deps, principal, state, changes) {
     if (ch.op === 'edit') byId.set(ch.cid, { ...byId.get(ch.cid), value: ch.value });
     else byId.set(ch.commitment.id, ch.commitment);
   }
-  const g = compile({ events: vm.model.events, commitments: [...byId.values()] });
+  // Same reach as the accept check: a conflict elsewhere on the site is not this proposal's.
+  const touched = visibleChanges.flatMap((c) => touchedEvents(c.op === 'edit' ? byId.get(c.cid) : c.commitment));
+  const { graph: g } = affectedGraph({ events: vm.model.events, commitments: [...byId.values()] }, touched);
   return { ...summarize(g, analyze(g)), ...CALLER_VISIBLE };
 }
 

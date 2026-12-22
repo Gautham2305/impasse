@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { createMemoryStore } from '../src/store/memory.js';
 import { atlasPrepare } from '../src/handlers/harness-live.js';
 import { createOracle } from '../src/authz/oracle.js';
-import { scopeStatus, simulate } from '../src/services/status.js';
+import { scopeStatus, simulate, checkCommitment } from '../src/services/status.js';
+import { createScope } from '../src/services/discover.js';
+import { propose, approvalView } from '../src/services/negotiation.js';
 import { demoSite, opts } from './atlas-fixture.test.js';
 
 test('canvas rows and ways out stay within the analysis and name the rule', async () => {
@@ -23,4 +25,28 @@ test('canvas rows and ways out stay within the analysis and name the rule', asyn
   }
   const legal = s.options.find((o) => o.type === 'SINGLE_LEVER' && o.cid.startsWith('t:page:'));
   assert.match(legal.what, new RegExp(`${two.keys.legal} .* at least 10 days after ${two.keys.eng} `));
+});
+
+test('a conflict in one analysis does not colour a proposal or a check in another', async () => {
+  const { site } = demoSite();
+  const store = createMemoryStore();
+  const broken = await atlasPrepare(store, opts(site, 'ready', 'one'));
+  const other = await atlasPrepare(store, opts(site, 'ready', 'two'));
+  assert.ok(broken.ok && other.ok);
+  const seeAll = createOracle({ visibleIssues: async (_p, ids) => new Set(ids), visiblePages: async (_p, ids) => new Set(ids), browsableProjects: async (_p, k) => new Set(k) });
+  const deps = { store, oracle: seeAll, now: () => Date.now(), sleep: async () => {}, readIssues: site.readIssues, readPages: site.readPages, push: async () => {} };
+  const cid = other.steps.find((s) => s.step === 'commitment ids').cid;
+  // Analysis one is still 5 days short; the fix for analysis two holds on its own.
+  const p = await propose(deps, 'agent', { scopeId: other.scopeId, changes: [{ op: 'edit', cid: cid.legal, value: 7 }, { op: 'edit', cid: cid.overlap, value: -2 }] });
+  assert.equal(p.preview.feasibility, 'HOLDS');
+  const v = await approvalView(deps, 'account-a-0001', p.proposalId);
+  assert.equal(v.preview.feasibility, 'HOLDS');
+  // An issue with no path to either launch.
+  const alone = await site.createIssue({ projectKey: 'PLAT', summary: 'Unrelated', labels: ['alone'], duedate: '2027-03-01' });
+  await createScope({ ...deps, jira: { asUserSearch: site.search, asUserDateFields: site.dateFields }, confluence: { asUserReadPages: site.readPages } }, 'agent', { name: 'Alone', jql: 'labels = "alone"', pages: [] });
+  const check = (value) => checkCommitment(deps, 'agent', { kind: 'DEADLINE', subject: { event: `e:${alone.id}:f` }, value });
+  assert.equal((await check('2027-02-20')).feasibility, 'HOLDS');
+  // Still caught where it does apply.
+  const launch = site.issues.get(broken.keys.launch).id;
+  assert.equal((await checkCommitment(deps, 'agent', { kind: 'DEADLINE', subject: { event: `e:${launch}:f` }, value: '2027-02-03' })).feasibility, 'IMPOSSIBLE');
 });

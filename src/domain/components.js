@@ -72,6 +72,19 @@ export function restrict(g, comps, idx = componentIndex(g)) {
 }
 
 /**
+ * The part of a model that these events can affect. Work with no path to them (another
+ * team's analysis in the same site ledger) says nothing about a change to them.
+ * @param {{events:any[], commitments:any[]}} model @param {Iterable<string>} eventIds
+ * @returns {{graph: Graph, components: string[]}}
+ */
+export function affectedGraph(model, eventIds) {
+  const g = compile(model);
+  const idx = componentIndex(g);
+  const comps = new Set([...eventIds].map((ev) => idx.compOf.get(ev)).filter((c) => c !== undefined));
+  return { graph: restrict(g, comps, idx), components: [...comps].sort() };
+}
+
+/**
  * Accept-time safety check (A1): every component that contains a touched event
  * must be feasible in the post-change model, whatever its state before.
  * Dismissed / source-deleted commitments are not part of the model.
@@ -80,15 +93,7 @@ export function restrict(g, comps, idx = componentIndex(g)) {
  * @returns {{ok:true, components:string[], graph:Graph} | {ok:false, reason:'IMPOSSIBLE'|'OUT_OF_RANGE'|'INVALID', components:string[], graph:Graph, verdict:any}}
  */
 export function acceptCheck(modelAfter, touchedEventIds) {
-  const g = compile(modelAfter);
-  const idx = componentIndex(g);
-  const comps = new Set();
-  for (const ev of touchedEventIds) {
-    const c = idx.compOf.get(ev);
-    if (c) comps.add(c);
-  }
-  const sub = restrict(g, comps, idx);
-  const components = [...comps].sort();
+  const { graph: sub, components } = affectedGraph(modelAfter, touchedEventIds);
   if (findNegativeCycle(sub.nodes, sub.edges) === null) return { ok: true, components, graph: sub };
   const verdict = analyze(sub);
   const intrinsicInfeasible = findNegativeCycle(sub.nodes, intrinsicEdges(sub.edges)) !== null;
