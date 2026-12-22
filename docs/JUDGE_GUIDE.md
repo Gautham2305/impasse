@@ -80,7 +80,7 @@ Expected results, each verified live on the development site:
 
 ## 5. Agents
 
-**Rovo** (if Rovo is on for your site): open Rovo chat and pick the **Impasse** agent. Try *"List my Impasse scopes and whether each one holds"* or *"Explain why my scope is impossible and the smallest fix"*.
+**Rovo** (needs a site with Rovo; Atlassian's free developer sites don't include it, so use external MCP or the Commitments panel there): open Rovo chat and pick the **Impasse** agent. Try *"List my Impasse scopes and whether each one holds"* or *"Explain why my scope is impossible and the smallest fix"*.
 
 **External MCP** (Claude Code, Cursor or any OAuth 2.1 MCP client):
 
