@@ -579,7 +579,9 @@ async function conflicted(deps, principal, proposalId, check) {
       if (ch.op === "edit" && byId.has(ch.cid)) byId.set(ch.cid, { ...byId.get(ch.cid), value: ch.value });
       if (ch.op === "add") byId.set(ch.commitment.id, ch.commitment);
     }
-    const g = compile({ events: vm.model.events, commitments: [...byId.values()] });
+    // Only the affected work, as the check itself: a conflict elsewhere is not the reason.
+    const involved = proofCids.flatMap((c) => (byId.has(c) ? touchedEvents(byId.get(c)) : []));
+    const { graph: g } = affectedGraph({ events: vm.model.events, commitments: [...byId.values()] }, involved);
     return {
       ok: false,
       code: 'CONFLICTED',
