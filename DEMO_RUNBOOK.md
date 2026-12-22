@@ -89,6 +89,7 @@ Show **Simulation active** and **See updated verdict**. Nothing is recorded yet.
 ### Scene 6. Propose, approve, receipt
 1. **Review proposed changes** → **Send proposal for approval**.
 2. A: **Approvals** → the Atlas proposal → **Approve revision 1**. It then waits for the other owner.
+   Each approver sees a **different binding code** for the same proposal: the code also covers the effect on that person's own commitments. Match proposals by their changes, not by comparing codes between accounts.
 3. B: **Approvals** → **Approve revision 1** → **View receipt**.
 4. Expect **This agreement is valid** with all five checks passing.
 5. To open it again later, from either account: Impasse → the analysis → **Agreements** → **View receipt**.

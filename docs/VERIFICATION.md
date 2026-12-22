@@ -428,7 +428,7 @@ Commits `c5a30c1`, `608492f`, `1de7c54`, `a68d56d`, `2058648`, `1075339`. Each r
 | Contradiction and proof | 5 days short, earliest Sat, Feb 6, 2027 | Live, harness and MCP |
 | Simulations | Legal 3: 2 short. Overlap 4: 1 short. Legal 3 + overlap 2: holds. Launch moved to Feb 6: holds | Live, harness and MCP |
 | Proposal and approval, one owner | Move the launch to Feb 6: proposed, approved and accepted as account A over MCP | Live |
-| Approval by two accounts | Legal 10→7 and overlap 2 (code 83MT-F3ST): **account A approved, account B has not.** Impasse correctly keeps it pending | Live, incomplete |
+| Approval by two accounts | Legal 10→7 and overlap 2 (A's code 83MT-F3ST, B's code HSYD-5KCH; codes are per approver, and both were recomputed from the record): **account A approved, account B has not.** Impasse correctly keeps it pending | Live, incomplete |
 | Receipt | `rcpt:01MAEDC1MSYJMKP6GF6A0R056G`: all five checks valid when issued | Live |
 | Independent verification | `tools/verify-receipt.mjs` with the pinned key: VALID, PROVEN. A tampered copy: INVALID, FAILED. No key given: UNPINNED. The key's hash matches the one read from the site's key store | Live receipt, checked offline |
 | External MCP client | Claude Code as account A: list, status, explain, resolutions, simulate, check, propose, approve, accept, verify | Live |
