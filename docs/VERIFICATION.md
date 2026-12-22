@@ -491,9 +491,16 @@ The Rovo agent and the Confluence macro now declare the same `mark.svg` as the i
 | Check | Result |
 |---|---|
 | `forge deploy -e production` from `.production/` (commit `bc45abd`) | Deployed as **2.0.0**, lint clean, eligible for Runs on Atlassian |
+| Redeployed from `0e2d0e6` | **2.1.0**, lint clean, eligible for Runs on Atlassian, same five permissions |
 | Production variables | None |
 | Existing production installations | None (`forge install list` shows only the development one) |
 | Fresh install, distribution link, any use of the production version | **Not run** |
+
+### Personal data (2026-12-22)
+
+**Defect found and fixed.** Version 2.0.0 saved Jira display names of commitment owners. Production had no installations, so no production data was affected. People are now stored as account IDs only; a name saved by an earlier development version is dropped when its record is next saved. Tests: `test/privacy.test.js`. Live on development 4.36.0: L13 31/31 (PLAT-33580 to 33583, page 8519681), and the filming analysis is unchanged at 5 days short.
+
+**Is reporting required for account IDs alone?** Not settled in Atlassian's formal guide. Atlassian staff have said on the developer forum that an account ID alone is not personal data ([summary of those statements](https://community.developer.atlassian.com/t/does-a-bare-accountid-require-personal-data-reporting-and-must-accountid-references-be-erased-after-account-closure/102147)). Reporting is **not implemented**; it would need the `report:personal-data` permission. If the distribution form's personal-data answer stays "Yes", reporting has to be built. Uninstalling removes stored data under Atlassian's 28-day schedule.
 
 ### Production readiness (before the deployment)
 
