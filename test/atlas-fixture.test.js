@@ -77,3 +77,18 @@ test('an interrupted take resumes without duplicates', async () => {
   assert.equal(r.ok, true, failed(r));
   assert.deepEqual(made, { issues: 5, pages: 1 });
 });
+
+test('across departments: each item is in its own project, two policies, same proof, filming names untouched', async () => {
+  const { site, made } = demoSite();
+  const seen = [];
+  const createIssue = site.createIssue;
+  site.createIssue = async (f) => { seen.push([f.projectKey, f.summary]); return createIssue(f); };
+  const store = createMemoryStore();
+  const projects = { eng: 'ENGX', legal: 'LEGX', mkt: 'MKTX', launch: 'SALX', docs: 'ENGX' };
+  const r = await atlasPrepare(store, { ...opts(site, 'ready', 'dept'), projects });
+  assert.equal(r.ok, true, failed(r));
+  assert.deepEqual(seen.map(([p]) => p), ['ENGX', 'LEGX', 'MKTX', 'SALX', 'ENGX']);
+  assert.ok(seen.every(([, s]) => s.startsWith('Orion 3.1: ')));
+  assert.deepEqual(made, { issues: 5, pages: 2 });
+  assert.equal((await atlasPrepare(createMemoryStore(), { ...opts(demoSite().site, 'ready', 'dept'), projects: { ...projects, mkt: 'ENGX' } })).ok, false, 'four departments need four projects');
+});

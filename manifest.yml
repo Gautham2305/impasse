@@ -189,6 +189,7 @@ modules:
     - key: "impasse-agent"
       name: "Impasse"
       description: "Checks whether commitments across Jira and Confluence can all hold, proves it, and negotiates the smallest way out."
+      icon: "resource:main;mark.svg"
       prompt: "resource:agent;prompt.txt"
       conversationStarters:
         - "What needs my approval?"
@@ -303,6 +304,7 @@ modules:
       resolver:
         function: "fn-resolver"
       title: "Impasse commitment"
+      icon: "resource:main;mark.svg"
       description: "State a commitment so Impasse can check it against everyone else's."
       category: "data-and-charts"
       config: true

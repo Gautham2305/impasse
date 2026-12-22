@@ -31,6 +31,7 @@ export function buildManifest({ appId, harness = false, confluenceTestData = fal
         key: 'impasse-agent',
         name: 'Impasse',
         description: 'Checks whether commitments across Jira and Confluence can all hold, proves it, and negotiates the smallest way out.',
+        icon: 'resource:main;mark.svg',
         prompt: 'resource:agent;prompt.txt',
         conversationStarters: ['What needs my approval?', 'List my Impasse scopes and whether each one holds', 'Explain why my scope is impossible and the smallest fix'],
         actions: TOOLS.map((t) => t.key),
@@ -65,7 +66,7 @@ export function buildManifest({ appId, harness = false, confluenceTestData = fal
       // Small surfaces: UI Kit (native components).
       'jira:issuePanel': [{ key: 'impasse-issue-panel', resource: 'issue-panel', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Commitments', icon: 'resource:main;mark.svg' }],
       'jira:adminPage': [{ key: 'impasse-admin', resource: 'admin', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Impasse' }],
-      macro: [{ key: 'impasse-commitment', resource: 'macro', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Impasse commitment', description: 'State a commitment so Impasse can check it against everyone else\'s.', category: 'data-and-charts', config: true }],
+      macro: [{ key: 'impasse-commitment', resource: 'macro', render: 'native', resolver: { function: 'fn-resolver' }, title: 'Impasse commitment', icon: 'resource:main;mark.svg', description: 'State a commitment so Impasse can check it against everyone else\'s.', category: 'data-and-charts', config: true }],
       function: [
         ...Object.values(HANDLER).map((h) => fn(`fn-${h}`, h)),
         fn('fn-resolver', 'resolver'),

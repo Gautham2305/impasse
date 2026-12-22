@@ -12,7 +12,7 @@
  */
 import {
   asAppSearchDiagnosis, asAppSearchIssues, asAppIssuesById, asAppDateFields, asAppCreateTestIssue, asAppLinkBlocks, asAppTransitions, asAppTransition, asAppEditState, asAppRecentPageIds, asAppProjectStyle,
-  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppSpaceNamed, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage, asAppCreateDemoPage, asAppGivePage,
+  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppSpaceNamed, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage, asAppCreateDemoPage, asAppGivePage, asAppProjects,
 } from '../adapters/devsite.js';
 import { asAppReadPages } from '../adapters/confluence.js';
 import { asAppReadIssues, asAppIssueIdForKey } from '../adapters/jira.js';
@@ -34,6 +34,9 @@ import { createMemoryStore } from '../store/memory.js';
 import { applyToJira, LEASE_MS } from '../services/writeback.js';
 import { outboxKey, writeBackStatus } from '../services/outbox.js';
 import { sweep, runJob } from '../services/worker.js';
+
+/** Projects the app can see (read only). */
+export const siteProjects = () => asAppProjects();
 
 /** Search diagnosis (why an app-side JQL search came back empty). @param {string} key */
 export async function searchDiagnosis(key) {
@@ -841,9 +844,23 @@ const atlasPolicy = (engKey) => [
   { p: 'Legal may shorten the review by up to three days when the launch team asks for it and accepts a reduced licence sample. Only Legal can agree to this.' },
 ];
 
+/** The Sales policy of the cross-department take: one more rule, in slack. @param {string} docsKey */
+const salesPolicy = (docsKey) => [
+  { p: FICTION },
+  { h: 'Purpose' },
+  { p: 'This policy sets what Sales needs before a customer goes live.' },
+  { h: 'Handover for Orion 3.1' },
+  { p: `Customer go-live requires a minimum of 2 calendar days after ${docsKey} is complete.` },
+  { p: 'The time is used to walk the customer administrators through the guides.' },
+];
+
+/** The cross-department take tells its own story, so it is never confused with the demo takes. @param {string} s */
+const orion = (s) => s.replaceAll('Atlas 2.0', 'Orion 3.1').replace('Sales has promised customers that Orion 3.1 will be available on 1 February 2027.', 'Sales has promised Meridian Bank, a fictional customer, that Orion 3.1 will be live on 1 February 2027.').replace(': general availability for customers', ': Meridian Bank go-live');
+
 /** Confirm, mark and declare as each owner would. @param {any} deps @param {string} app @param {any} cid */
 async function atlasDeclare(deps, app, cid) {
   await confirmReading(deps, app, { cid: cid.legal, decision: 'confirm' });
+  if (cid.sales) await confirmReading(deps, app, { cid: cid.sales, decision: 'confirm' });
   await markPromise(deps, app, { cid: cid.launch, promise: true });
   await declareLever(deps, app, { cid: cid.legal, strength: 'NEGOTIABLE', flex: 3, cost: 1 });
   await declareLever(deps, app, { cid: cid.overlap, strength: 'NEGOTIABLE', flex: 4, cost: 1 });
@@ -859,7 +876,8 @@ async function atlasDeclare(deps, app, cid) {
  * `ready` also records the analysis, confirmation and flexibility in the site's ledger
  * WHILE THE APP OWNS THE SOURCES (its journal says so), then hands the sources over.
  * Account ids are compared and assigned, never returned.
- * @param {any} store @param {{take:string, mode:'sources'|'ready', projectKey:string, a:string, b?:string|null, site?:any, sleep?:(ms:number)=>Promise<void>, searchWaitMs?:number}} o
+ * With `projects` (one key per item) the take spans departments' own projects and has two policies.
+ * @param {any} store @param {{take:string, mode:'sources'|'ready', projectKey:string, projects?:Record<string,string>|null, a:string, b?:string|null, site?:any, sleep?:(ms:number)=>Promise<void>, searchWaitMs?:number}} o
  */
 export async function atlasPrepare(store, o) {
   const site = o.site ?? liveSite();
@@ -871,7 +889,9 @@ export async function atlasPrepare(store, o) {
     if (!ok) throw Object.assign(new Error(step), { l13: true });
   };
   const recordKey = `fixture:atlas2:${o.take}`;
-  const label = `atlas-2-0-${o.take}`;
+  const dept = o.projects ?? null;
+  const tell = dept ? orion : (/** @type {string} */ s) => s;
+  const label = `${dept ? 'orion-3-1' : 'atlas-2-0'}-${o.take}`;
   /** @type {any} */
   let rec = (await store.get('settings', recordKey)) ?? { version: 0, mode: o.mode, issues: {}, links: {}, pageId: null, scopeId: null, handedOver: false };
   const save = async (/** @type {any} */ patch) => {
@@ -882,6 +902,7 @@ export async function atlasPrepare(store, o) {
   const summary = (/** @type {boolean} */ ok) => ({ ok, take: o.take, mode: rec.mode, label, keys: Object.fromEntries(Object.entries(rec.issues).map(([k, v]) => [k, /** @type {any} */ (v).key])), pageId: rec.pageId, scopeId: rec.scopeId, handedOver: rec.handedOver, steps });
   try {
     note('take and accounts', /^[a-z0-9]{1,12}$/.test(o.take) && FIXTURE_ACCOUNT.test(o.a ?? '') && (!o.b || (FIXTURE_ACCOUNT.test(o.b) && o.b !== o.a)), { secondAccount: !!o.b });
+    note('one project per department', !dept || (Object.keys(ATLAS_ISSUES).every((k) => /^[A-Z][A-Z0-9_]{0,19}$/.test(dept[k] ?? '')) && new Set(['eng', 'legal', 'mkt', 'launch'].map((k) => dept[k])).size === 4), { projects: dept });
     note('mode matches the recorded take', rec.mode === o.mode, { mode: rec.mode });
     if (rec.handedOver) {
       note('already prepared, nothing changed', true);
@@ -894,7 +915,7 @@ export async function atlasPrepare(store, o) {
     note('Jira has a Start date field', !!startField);
     for (const [k, { role: _role, startDate, ...f }] of Object.entries(ATLAS_ISSUES)) {
       if (!rec.issues[k]) {
-        const r = await site.createIssue({ projectKey: o.projectKey, labels: ['atlas-2-0', label], ...f });
+        const r = await site.createIssue({ projectKey: dept?.[k] ?? o.projectKey, labels: [dept ? 'orion-3-1' : 'atlas-2-0', label], ...f, summary: tell(f.summary), description: f.description.map(tell) });
         if (r.key) await save({ issues: { ...rec.issues, [k]: { id: r.id, key: r.key } } });
         note(`create ${k}`, !r.error, r.error ? { error: r.error } : { key: r.key });
       }
@@ -910,13 +931,18 @@ export async function atlasPrepare(store, o) {
       await save({ links: { ...rec.links, [`${x}-${y}`]: l.linkId } });
     }
     if (!rec.pageId) {
-      const p = await site.createDemoPage(space.id, `Atlas 2.0 legal review policy${o.take === 'a' ? '' : ` (${o.take})`}`, atlasPolicy(rec.issues.eng.key));
+      const p = await site.createDemoPage(space.id, tell(`Atlas 2.0 legal review policy${o.take === 'a' ? '' : ` (${o.take})`}`), atlasPolicy(rec.issues.eng.key).map((/** @type {any} */ b) => Object.fromEntries(Object.entries(b).map(([t, v]) => [t, tell(v)]))));
       note('create policy page', !p.error, p.error ? { error: p.error } : { pageId: p.id });
       await save({ pageId: p.id });
     }
+    if (dept && !rec.salesPageId) {
+      const p = await site.createDemoPage(space.id, `Orion 3.1 customer handover policy (${o.take})`, salesPolicy(rec.issues.docs.key));
+      note('create Sales policy page', !p.error, p.error ? { error: p.error } : { pageId: p.id });
+      await save({ salesPageId: p.id });
+    }
 
     const app = (await site.peopleOf(rec.issues.eng.key)).creator;
-    const def = { name: `Atlas 2.0 product launch${o.take === 'a' ? '' : ` (${o.take})`}`, jql: `labels = "${label}" ORDER BY created ASC`, pages: [{ pageId: rec.pageId, subjectKey: rec.issues.legal.key }] };
+    const def = { name: dept ? `Orion 3.1 rollout for Meridian Bank${o.take === 'dept' ? '' : ` (${o.take})`}` : `Atlas 2.0 product launch${o.take === 'a' ? '' : ` (${o.take})`}`, jql: `labels = "${label}" ORDER BY created ASC`, pages: [{ pageId: rec.pageId, subjectKey: rec.issues.legal.key }, ...(dept ? [{ pageId: rec.salesPageId, subjectKey: rec.issues.launch.key }] : [])] };
     const mem = createMemoryStore();
     const trial = appDeps(mem, site, app, sleep);
     /** @type {any} */
@@ -926,9 +952,10 @@ export async function atlasPrepare(store, o) {
       if (preview.counts.issues === 5) break;
       await sleep(5000);
     }
-    note('discovery finds five items and one rule to confirm', preview?.counts.issues === 5 && preview.counts.needConfirmation === 1, { counts: preview?.counts });
+    note('discovery finds five items and the rules to confirm', preview?.counts.issues === 5 && preview.counts.needConfirmation === (dept ? 2 : 1), { counts: preview?.counts });
     const cid = {
-      legal: preview.updates.find((/** @type {any} */ u) => u.commitment.source?.type === 'text')?.cid,
+      legal: preview.updates.find((/** @type {any} */ u) => u.commitment.source?.type === 'text' && u.commitment.subject.to === `e:${rec.issues.legal.id}:f`)?.cid,
+      ...(dept ? { sales: preview.updates.find((/** @type {any} */ u) => u.commitment.source?.type === 'text' && u.commitment.subject.from === `e:${rec.issues.docs.id}:f`)?.cid } : {}),
       overlap: preview.updates.find((/** @type {any} */ u) => u.commitment.source?.type === 'jira-link' && u.commitment.subject.from === `e:${rec.issues.legal.id}:f`)?.cid,
       launch: `j:${rec.issues.launch.id}:due`,
     };
@@ -970,10 +997,15 @@ export async function atlasPrepare(store, o) {
     }
     const g = await site.givePage(rec.pageId, o.a);
     note('policy page handed to account A', g.owned, { status: g.status });
+    if (dept) {
+      const s = await site.givePage(rec.salesPageId, o.a);
+      note('Sales policy page handed to account A', s.owned, { status: s.status });
+    }
     if (rec.mode === 'ready') {
       await live.refreshSources(Object.values(cid));
       const want = { legal: o.a, overlap: holder.mkt === 'b' ? o.b : o.a, launch: o.a };
       for (const [k, id] of Object.entries(cid)) {
+        if (k === 'sales') continue; // fixed rule, nothing declared on it
         const d = await store.get('commitment', id);
         note(`${k}: owner moved, flexibility kept`, d?.owner?.accountId === want[/** @type {keyof typeof want} */ (k)] && d?.strength === 'NEGOTIABLE' && d?.status === 'CONFIRMED', { flex: d?.flex });
       }

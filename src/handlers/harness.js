@@ -29,7 +29,7 @@ import { versionKey } from '../domain/ids.js';
 import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 import { liveCommentCheck } from '../services/notify.js';
 import { capacityTiming } from './harness-capacity.js';
-import { searchDiagnosis, l13Journey, l16Prepare, l16Verify, l16LockProbe, l16VerifyRefused, unfamiliarData, l5Race, l7Writeback, l11Fallback, s7Prepare, atlasPrepare } from './harness-live.js';
+import { searchDiagnosis, siteProjects, l13Journey, l16Prepare, l16Verify, l16LockProbe, l16VerifyRefused, unfamiliarData, l5Race, l7Writeback, l11Fallback, s7Prepare, atlasPrepare } from './harness-live.js';
 import { overlapChecks, performanceChecks } from './harness-scenarios.js';
 import { inventory } from './harness-inventory.js';
 import { refreshSources } from '../services/fingerprint.js';
@@ -346,11 +346,12 @@ export async function devHarnessWork(/** @type {any} */ event, /** @type {any} *
     // The second test account is the recorded owner of an earlier live test commitment.
     const b = (await store.get('commitment', SECOND_ACCOUNT_CID))?.owner?.accountId ?? null;
     const a = String(event?.body?.assignee ?? '');
-    const r = await atlasPrepare(store, { take: String(event?.body?.ns ?? ''), mode: event?.body?.mode === 'ready' ? 'ready' : 'sources', projectKey: TEST_PROJECT, a, b: b && b !== a ? b : null });
+    const r = await atlasPrepare(store, { take: String(event?.body?.ns ?? ''), mode: event?.body?.mode === 'ready' ? 'ready' : 'sources', projectKey: TEST_PROJECT, projects: event?.body?.projects ?? null, a, b: b && b !== a ? b : null });
     for (const s of r.steps) out({ check: 'live_atlas_step', run, ...s });
     const { steps, ...summary } = r;
     out({ check: 'live_atlas', run, stepsRun: steps.length, ...summary });
   }
+  if (which === 'proj') out({ check: 'live_projects', run, projects: await siteProjects() });
   if (which === 's7p') {
     const r = await s7Prepare(createForgeStore({}), run, { projectKey: TEST_PROJECT, restrictedKey: 'LEGAL-1', ...(event?.body?.ns === 'legal' ? { spaceName: 'Legal Restricted' } : {}) });
     for (const s of r.steps) out({ check: 'live_s7_prep_step', run, ...s });
@@ -405,7 +406,7 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
-  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12', 's7p', 'head', 'l16w', 'capt', 'ufam'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns') } });
+  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12', 's7p', 'head', 'proj', 'l16w', 'capt', 'ufam'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns') } });
   if (which === 'l16v' || which === 'l16r') {
     const proposalId = /^prop:[0-9A-Z]{26}$/.test(q('prop')) ? q('prop') : '';
     const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';
@@ -414,12 +415,16 @@ export async function devHarness(request) {
   if (which === 'l16p' || which === 'atlas') {
     // The developer's account id comes in the POST body (never the URL) and is never logged.
     let assignee = '';
+    /** @type {Record<string, string>|null} */
+    let projects = null;
     try {
-      assignee = String(JSON.parse(String(request?.body ?? '{}'))?.assignee ?? '');
+      const sent = JSON.parse(String(request?.body ?? '{}'));
+      assignee = String(sent?.assignee ?? '');
+      projects = sent?.projects && typeof sent.projects === 'object' ? sent.projects : null;
     } catch {
       assignee = '';
     }
-    if (/^[0-9A-Za-z:_-]{10,128}$/.test(assignee)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, assignee, ns: q('ns'), mode: q('mode') } });
+    if (/^[0-9A-Za-z:_-]{10,128}$/.test(assignee)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, assignee, projects, ns: q('ns'), mode: q('mode') } });
     else out({ check: which === 'atlas' ? 'live_atlas' : 'live_l16_prep', ok: false, run, error: 'NO_ASSIGNEE' });
   }
   if (which === 'l1x-go' || which === 'l1x-check') await l1x(which.slice(4), run, Math.max(0, Math.min(L1_N - 1, Number(q('k')) || 0)));

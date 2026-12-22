@@ -217,6 +217,18 @@ export async function asAppProjectStyle(key) {
   return { style: String(p.style ?? ''), simplified: p.simplified === true, projectTypeKey: String(p.projectTypeKey ?? '') };
 }
 
+/** Projects the app can see, and whether it may create items there (read only). */
+export async function asAppProjects() {
+  const res = await api.asApp().requestJira(route`/rest/api/3/project/search?maxResults=50`, { headers: { Accept: 'application/json' } });
+  const out = [];
+  for (const p of (await json(res, 'PROJECTS')).values ?? []) {
+    const m = await api.asApp().requestJira(route`/rest/api/3/mypermissions?projectKey=${String(p.key)}&permissions=CREATE_ISSUES,LINK_ISSUES`, { headers: { Accept: 'application/json' } });
+    const have = m.ok ? (await m.json()).permissions ?? {} : {};
+    out.push({ key: String(p.key), name: String(p.name), type: String(p.projectTypeKey ?? ''), private: p.isPrivate === true, create: have.CREATE_ISSUES?.havePermission === true, link: have.LINK_ISSUES?.havePermission === true });
+  }
+  return out;
+}
+
 /** Ids of the most recently modified current pages the app can read (read only). @param {number} limit */
 export async function asAppRecentPageIds(limit) {
   const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages?limit=${String(Math.min(50, limit))}&sort=-modified-date&status=current`, { headers: { Accept: 'application/json' } });
