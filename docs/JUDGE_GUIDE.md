@@ -79,7 +79,7 @@ Expected results, each verified live on the development site:
 
 **External MCP** (Claude Code, Cursor or any OAuth 2.1 MCP client):
 
-1. A site admin must allow external MCP access for Impasse in the site's app settings. This is an Atlassian setting; Impasse can't turn it on.
+1. External access is off by default for each installation. A site admin turns it on: admin.atlassian.com → **Apps → Sites → your site → Connected apps → Impasse → Tools**. This is an Atlassian setting; Impasse can't turn it on.
 2. Add the server:
    ```
    claude mcp add --transport http impasse https://mcp.atlassian.com/forge/8047da57-dca4-4aa5-bd00-9be49f96b04b

@@ -15,9 +15,12 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 **Open: needs the developer**
 1. Done 2026-12-22: two-account approval, receipt `rcpt:01MAEEQDKQB67SE5ZT03F9GEVE` valid. Two-client competing promises and isolation (S7, L17, L3) also passed on 4.31.0.
-2. Scenes 2 to 5 passed inside Jira on 4.31.0 (developer); the filming analysis `scope:01MAEGQVFF2XR9C0CAW9AFTXW0` is ready and has no proposal yet. Development is now 4.32.0 (clearer simulation controls). Still to do in Edge: Rovo, the issue panel, the macro, then scene 6 while filming.
+2. Scenes 2 to 5 passed inside Jira on 4.31.0 (developer); the filming analysis `scope:01MAEGQVFF2XR9C0CAW9AFTXW0` is ready and has no proposal yet. Development is now 4.32.0 (clearer simulation controls). Rovo, the issue panel and macro insertion passed too (developer). Still to do: scene 6 while filming.
 3. L16: docs/L16-PERMISSION-LOSS.md. Never approve 09EG-98FP.
-4. Production deploy, fresh install and distribution link: steps in 0e (corrected 2026-12-22). Then put the link in docs/JUDGE_GUIDE.md §1.
+4. Production deploy, fresh install and distribution link: [docs/RELEASE.md](docs/RELEASE.md) (replaces the steps in 0e). **Don't submit to Marketplace before judging: it disables the installation link.** Then put the link in docs/JUDGE_GUIDE.md §1.
+
+5. Cross-department run `scope:01MAERS7RSF2FY3Y42JJZGXS8R` (PLAT-33578, LEO-56, MC-62, SALES-31, PLAT-33579): account A's half passed over MCP and `prop:623faee878a0064eaf7cfc561c` has A's approval. **Not run yet:** B's approval, receipt, competing promises, source change. Start `node tools/mcp-second-client.mjs`, have B approve at http://127.0.0.1:8976/start, then run `node .harness/deptb.mjs`. For the source change: `scripts/run-harness.ps1 -Spike dchg` with `ns=dept` and `days=14`.
+6. MCP recording: [docs/MCP-DEMO.md](docs/MCP-DEMO.md). The logo on the Rovo agent and macro is deployed to development but not yet seen by anyone.
 
 ## 0g. UI/UX and branding sprint (2026-12-21/22, overnight)
 
