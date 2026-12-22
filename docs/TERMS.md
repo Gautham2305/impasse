@@ -10,7 +10,7 @@ Impasse is an app for Jira and Confluence Cloud, published by Gautham Sangaraju 
 
 **Approvals and receipts.** A receipt records what was agreed in Impasse, by whom, and the calculation behind it. It becomes out of date when its sources change. It is not a legal contract. Agent names shown in a receipt are declared by the client and are not verified.
 
-**Your content.** You keep all rights in your content. We process it only to provide Impasse, as the [privacy policy](PRIVACY.md) describes.
+**Your content.** You keep all rights in your content. We process it only to provide Impasse, as the [privacy policy](https://gist.github.com/Gautham2305/f14266e93f5130bca41b061780bf0b3e) describes.
 
 **Price.** This edition, installed from an installation link, is free. Any edition sold on the Atlassian Marketplace will show its price there.
 
