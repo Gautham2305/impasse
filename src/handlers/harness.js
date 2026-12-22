@@ -29,7 +29,7 @@ import { versionKey } from '../domain/ids.js';
 import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 import { liveCommentCheck } from '../services/notify.js';
 import { capacityTiming } from './harness-capacity.js';
-import { searchDiagnosis, l13Journey, l16Prepare, l16Verify, l16LockProbe, l16VerifyRefused, unfamiliarData, l5Race, l7Writeback, l11Fallback, s7Prepare } from './harness-live.js';
+import { searchDiagnosis, l13Journey, l16Prepare, l16Verify, l16LockProbe, l16VerifyRefused, unfamiliarData, l5Race, l7Writeback, l11Fallback, s7Prepare, atlasPrepare } from './harness-live.js';
 import { overlapChecks, performanceChecks } from './harness-scenarios.js';
 import { inventory } from './harness-inventory.js';
 import { refreshSources } from '../services/fingerprint.js';
@@ -184,6 +184,8 @@ const L1_N = 20;
 let makeStore = (/** @type {string} */ ns) => createForgeStore({ ns });
 /** The project the developer named for throwaway test data. */
 const TEST_PROJECT = 'PLAT';
+/** Owned by the second test account since the two-client live test (21 Dec 2026). */
+const SECOND_ACCOUNT_CID = 'a:01MAC7GR1ZGBYGXVKWB38HV7TM';
 export const _l1 = { setStoreFactory: (/** @type {any} */ f) => { makeStore = f; }, prepare: (/** @type {string} */ ns) => l1Prepare(ns), accept: (/** @type {string} */ ns, /** @type {any} */ p) => l1Accept(l1Deps(ns), p), invariants: (/** @type {string} */ ns, /** @type {any[]} */ props, /** @type {any[]} */ codes) => l1Invariants(ns, props, codes) };
 
 function l1Deps(/** @type {string} */ ns) {
@@ -339,6 +341,16 @@ export async function devHarnessWork(/** @type {any} */ event, /** @type {any} *
     for (let n = Math.max(1, head.version - 7); n <= head.version; n++) types.push(`${n}:${(await store.get('journal', `jrn:${versionKey(n)}`))?.type ?? 'missing'}`);
     out({ check: 'live_ledger_head', run, version: head.version, at: new Date().toISOString(), latest: types });
   }
+  if (which === 'atlas') {
+    const store = createForgeStore({});
+    // The second test account is the recorded owner of an earlier live test commitment.
+    const b = (await store.get('commitment', SECOND_ACCOUNT_CID))?.owner?.accountId ?? null;
+    const a = String(event?.body?.assignee ?? '');
+    const r = await atlasPrepare(store, { take: String(event?.body?.ns ?? ''), mode: event?.body?.mode === 'ready' ? 'ready' : 'sources', projectKey: TEST_PROJECT, a, b: b && b !== a ? b : null });
+    for (const s of r.steps) out({ check: 'live_atlas_step', run, ...s });
+    const { steps, ...summary } = r;
+    out({ check: 'live_atlas', run, stepsRun: steps.length, ...summary });
+  }
   if (which === 's7p') {
     const r = await s7Prepare(createForgeStore({}), run, { projectKey: TEST_PROJECT, restrictedKey: 'LEGAL-1', ...(event?.body?.ns === 'legal' ? { spaceName: 'Legal Restricted' } : {}) });
     for (const s of r.steps) out({ check: 'live_s7_prep_step', run, ...s });
@@ -399,7 +411,7 @@ export async function devHarness(request) {
     const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';
     await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, proposalId, expected } });
   }
-  if (which === 'l16p') {
+  if (which === 'l16p' || which === 'atlas') {
     // The developer's account id comes in the POST body (never the URL) and is never logged.
     let assignee = '';
     try {
@@ -407,8 +419,8 @@ export async function devHarness(request) {
     } catch {
       assignee = '';
     }
-    if (/^[0-9A-Za-z:_-]{10,128}$/.test(assignee)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, assignee } });
-    else out({ check: 'live_l16_prep', ok: false, run, error: 'NO_ASSIGNEE' });
+    if (/^[0-9A-Za-z:_-]{10,128}$/.test(assignee)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, assignee, ns: q('ns'), mode: q('mode') } });
+    else out({ check: which === 'atlas' ? 'live_atlas' : 'live_l16_prep', ok: false, run, error: 'NO_ASSIGNEE' });
   }
   if (which === 'l1x-go' || which === 'l1x-check') await l1x(which.slice(4), run, Math.max(0, Math.min(L1_N - 1, Number(q('k')) || 0)));
   out({ check: 'end', run });

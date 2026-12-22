@@ -12,7 +12,7 @@
  */
 import {
   asAppSearchDiagnosis, asAppSearchIssues, asAppIssuesById, asAppDateFields, asAppCreateTestIssue, asAppLinkBlocks, asAppTransitions, asAppTransition, asAppEditState, asAppRecentPageIds, asAppProjectStyle,
-  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppSpaceNamed, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage,
+  asAppEditTestIssue, asAppAssign, asAppPeopleOf, asAppTestSpace, asAppSpaceNamed, asAppCreateTestPage, asAppFieldHistory, asAppReadFields, asAppUpdateTestPage, asAppCreateDemoPage, asAppGivePage,
 } from '../adapters/devsite.js';
 import { asAppReadPages } from '../adapters/confluence.js';
 import { asAppReadIssues, asAppIssueIdForKey } from '../adapters/jira.js';
@@ -30,6 +30,7 @@ import { getReceipt } from '../services/receiptview.js';
 import { refreshSources } from '../services/fingerprint.js';
 import { revalidate } from '../services/revalidate.js';
 import { readHead } from '../store/ledger.js';
+import { createMemoryStore } from '../store/memory.js';
 import { applyToJira, LEASE_MS } from '../services/writeback.js';
 import { outboxKey, writeBackStatus } from '../services/outbox.js';
 import { sweep, runJob } from '../services/worker.js';
@@ -43,7 +44,7 @@ export async function searchDiagnosis(key) {
 export const liveSite = () => ({
   createIssue: asAppCreateTestIssue, recentPageIds: asAppRecentPageIds, projectStyle: asAppProjectStyle, transitions: asAppTransitions, transition: asAppTransition, editState: asAppEditState, linkBlocks: asAppLinkBlocks, editIssue: asAppEditTestIssue, assign: asAppAssign, peopleOf: asAppPeopleOf,
   // Stubs until the Confluence test-data scopes are authorized (see adapters/devsite.js).
-  testSpace: asAppTestSpace, spaceNamed: asAppSpaceNamed, createPage: asAppCreateTestPage, fieldHistory: asAppFieldHistory, readFields: asAppReadFields, updatePage: asAppUpdateTestPage,
+  testSpace: asAppTestSpace, spaceNamed: asAppSpaceNamed, createPage: asAppCreateTestPage, fieldHistory: asAppFieldHistory, readFields: asAppReadFields, updatePage: asAppUpdateTestPage, createDemoPage: asAppCreateDemoPage, givePage: asAppGivePage,
   search: asAppSearchIssues, issuesById: asAppIssuesById, dateFields: asAppDateFields, readPages: asAppReadPages, readIssues: asAppReadIssues,
 });
 
@@ -811,5 +812,176 @@ export async function s7Prepare(store, run, o) {
   } catch (e) {
     if (!(/** @type {any} */ (e)?.l13)) steps.push({ step: 'exception', ok: false, error: `${/** @type {any} */ (e)?.code ?? ''} ${String(/** @type {any} */ (e)?.message ?? e).slice(0, 200)}` });
     return { ok: false, run, steps };
+  }
+}
+
+// ---- Atlas 2.0: the fictional company's launch, from real Jira items and a real Confluence page ----
+
+const FICTION = 'Larkfield Software is a fictional company. This item is demonstration data for the Impasse app.';
+/** @type {Record<string, any>} */
+const ATLAS_ISSUES = {
+  eng: { role: 'a', summary: 'Atlas 2.0: complete the release candidate', estimateDays: 12, startDate: '2027-01-08', description: [FICTION, 'Engineering finishes the Atlas 2.0 release candidate: storage migration, access controls and the performance fixes agreed with support.', 'Work starts on 8 January 2027, when the platform team returns from the storage migration, and is estimated at 12 days.'] },
+  legal: { role: 'a', summary: 'Atlas 2.0: legal review of terms and open-source licences', description: [FICTION, 'Legal reviews the customer terms, the data processing addendum and the open-source licences of the finished release candidate.', 'The minimum review period is set by the legal review policy page in Confluence.'] },
+  mkt: { role: 'b', summary: 'Atlas 2.0: launch campaign and customer announcement', estimateDays: 7, description: [FICTION, 'Marketing prepares the launch page, the customer email and the press note, using the claims that Legal has approved. Estimated at 7 days.', 'Marketing normally waits for Legal to finish. It accepts an overlap of up to four days, for work that does not depend on the final wording.'] },
+  launch: { role: 'a', summary: 'Atlas 2.0: general availability for customers', duedate: '2027-02-01', description: [FICTION, 'Sales has promised customers that Atlas 2.0 will be available on 1 February 2027.', 'The date can move only if Sales agrees it with the customers concerned.'] },
+  docs: { role: 'b', summary: 'Atlas 2.0: administrator and upgrade guides', estimateDays: 5, duedate: '2027-01-28', description: [FICTION, 'Documentation updates the administrator guide and the upgrade guide once the release candidate is complete. Estimated at 5 days.', 'The guides are due on 28 January 2027, so that support can prepare.'] },
+};
+const ATLAS_LINKS = [['eng', 'legal'], ['legal', 'mkt'], ['mkt', 'launch'], ['eng', 'docs']];
+const FIXTURE_ACCOUNT = /^[0-9A-Za-z:_-]{10,128}$/;
+
+/** The legal review policy. Exactly one sentence states a rule Impasse reads. @param {string} engKey */
+const atlasPolicy = (engKey) => [
+  { p: FICTION },
+  { h: 'Purpose' },
+  { p: 'This policy sets how long Legal needs to review a major product release.' },
+  { h: 'Review period for Atlas 2.0' },
+  { p: `Legal approval requires a minimum of 10 calendar days after ${engKey} is complete.` },
+  { p: 'The period covers the customer terms, the data processing addendum and the open-source licences.' },
+  { h: 'Shortening the period' },
+  { p: 'Legal may shorten the review by up to three days when the launch team asks for it and accepts a reduced licence sample. Only Legal can agree to this.' },
+];
+
+/** Confirm, mark and declare as each owner would. @param {any} deps @param {string} app @param {any} cid */
+async function atlasDeclare(deps, app, cid) {
+  await confirmReading(deps, app, { cid: cid.legal, decision: 'confirm' });
+  await markPromise(deps, app, { cid: cid.launch, promise: true });
+  await declareLever(deps, app, { cid: cid.legal, strength: 'NEGOTIABLE', flex: 3, cost: 1 });
+  await declareLever(deps, app, { cid: cid.overlap, strength: 'NEGOTIABLE', flex: 4, cost: 1 });
+  await declareLever(deps, app, { cid: cid.launch, strength: 'NEGOTIABLE', flex: 7, cost: 3 });
+}
+
+/**
+ * Create one take of the Atlas 2.0 launch. Idempotent: what a take has made is recorded
+ * after every step, so a repeat run creates nothing twice and an interrupted one resumes.
+ * The expected figures are computed by the real services in a throwaway in-memory ledger.
+ *
+ * `sources` stops at Jira and Confluence: people discover, confirm and declare in the UI.
+ * `ready` also records the analysis, confirmation and flexibility in the site's ledger
+ * WHILE THE APP OWNS THE SOURCES (its journal says so), then hands the sources over.
+ * Account ids are compared and assigned, never returned.
+ * @param {any} store @param {{take:string, mode:'sources'|'ready', projectKey:string, a:string, b?:string|null, site?:any, sleep?:(ms:number)=>Promise<void>, searchWaitMs?:number}} o
+ */
+export async function atlasPrepare(store, o) {
+  const site = o.site ?? liveSite();
+  const sleep = o.sleep ?? ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)));
+  /** @type {any[]} */
+  const steps = [];
+  const note = (/** @type {string} */ step, /** @type {boolean} */ ok, /** @type {any} */ data = {}) => {
+    steps.push({ step, ok, ...data });
+    if (!ok) throw Object.assign(new Error(step), { l13: true });
+  };
+  const recordKey = `fixture:atlas2:${o.take}`;
+  const label = `atlas-2-0-${o.take}`;
+  /** @type {any} */
+  let rec = (await store.get('settings', recordKey)) ?? { version: 0, mode: o.mode, issues: {}, links: {}, pageId: null, scopeId: null, handedOver: false };
+  const save = async (/** @type {any} */ patch) => {
+    const next = { ...rec, ...patch, version: rec.version + 1 };
+    await store.transact([{ op: 'set', entity: 'settings', key: recordKey, value: next, cond: rec.version ? [{ attr: 'version', op: 'equalTo', value: rec.version }] : [{ attr: 'version', op: 'notExists' }] }]);
+    rec = next;
+  };
+  const summary = (/** @type {boolean} */ ok) => ({ ok, take: o.take, mode: rec.mode, label, keys: Object.fromEntries(Object.entries(rec.issues).map(([k, v]) => [k, /** @type {any} */ (v).key])), pageId: rec.pageId, scopeId: rec.scopeId, handedOver: rec.handedOver, steps });
+  try {
+    note('take and accounts', /^[a-z0-9]{1,12}$/.test(o.take) && FIXTURE_ACCOUNT.test(o.a ?? '') && (!o.b || (FIXTURE_ACCOUNT.test(o.b) && o.b !== o.a)), { secondAccount: !!o.b });
+    note('mode matches the recorded take', rec.mode === o.mode, { mode: rec.mode });
+    if (rec.handedOver) {
+      note('already prepared, nothing changed', true);
+      return summary(true);
+    }
+    const space = await site.testSpace();
+    note('space', !!space, { spaceKey: space?.key ?? null });
+    await save({}); // claims the take before anything is created
+    const startField = (await site.dateFields()).find((/** @type {any} */ f) => /^start date$/i.test(f.name))?.id ?? null;
+    note('Jira has a Start date field', !!startField);
+    for (const [k, { role: _role, startDate, ...f }] of Object.entries(ATLAS_ISSUES)) {
+      if (!rec.issues[k]) {
+        const r = await site.createIssue({ projectKey: o.projectKey, labels: ['atlas-2-0', label], ...f });
+        if (r.key) await save({ issues: { ...rec.issues, [k]: { id: r.id, key: r.key } } });
+        note(`create ${k}`, !r.error, r.error ? { error: r.error } : { key: r.key });
+      }
+      if (startDate) {
+        const st = await site.editIssue(rec.issues[k].key, { [startField]: startDate });
+        note(`start date on ${k}`, st === 204, { status: st });
+      }
+    }
+    for (const [x, y] of ATLAS_LINKS) {
+      if (rec.links[`${x}-${y}`]) continue;
+      const l = await site.linkBlocks(rec.issues[x].key, rec.issues[y].key);
+      note(`link ${x} blocks ${y}`, !l.error, l.error ? { error: l.error } : {});
+      await save({ links: { ...rec.links, [`${x}-${y}`]: l.linkId } });
+    }
+    if (!rec.pageId) {
+      const p = await site.createDemoPage(space.id, `Atlas 2.0 legal review policy${o.take === 'a' ? '' : ` (${o.take})`}`, atlasPolicy(rec.issues.eng.key));
+      note('create policy page', !p.error, p.error ? { error: p.error } : { pageId: p.id });
+      await save({ pageId: p.id });
+    }
+
+    const app = (await site.peopleOf(rec.issues.eng.key)).creator;
+    const def = { name: `Atlas 2.0 product launch${o.take === 'a' ? '' : ` (${o.take})`}`, jql: `labels = "${label}" ORDER BY created ASC`, pages: [{ pageId: rec.pageId, subjectKey: rec.issues.legal.key }] };
+    const mem = createMemoryStore();
+    const trial = appDeps(mem, site, app, sleep);
+    /** @type {any} */
+    let preview = null;
+    for (let i = 0; i < Math.ceil((o.searchWaitMs ?? 90_000) / 5000); i++) {
+      preview = await discoverPreview(trial, def);
+      if (preview.counts.issues === 5) break;
+      await sleep(5000);
+    }
+    note('discovery finds five items and one rule to confirm', preview?.counts.issues === 5 && preview.counts.needConfirmation === 1, { counts: preview?.counts });
+    const cid = {
+      legal: preview.updates.find((/** @type {any} */ u) => u.commitment.source?.type === 'text')?.cid,
+      overlap: preview.updates.find((/** @type {any} */ u) => u.commitment.source?.type === 'jira-link' && u.commitment.subject.from === `e:${rec.issues.legal.id}:f`)?.cid,
+      launch: `j:${rec.issues.launch.id}:due`,
+    };
+    note('commitment ids', Object.values(cid).every(Boolean), { cid });
+
+    // The figures, from the real services on the real sources, in memory only.
+    const t = (await createScope(trial, app, def)).scopeId;
+    await atlasDeclare(trial, app, cid);
+    const base = (await scopeStatus(trial, app, t)).verdict;
+    note('baseline: 5 days short, earliest 6 February', base.feasibility === 'IMPOSSIBLE' && base.promise?.gapDays === 5 && String(base.promise.earliestProvable).endsWith('Feb 6, 2027'), { gapDays: base.promise?.gapDays, earliest: base.promise?.earliestProvable });
+    for (const [name, relax, gap] of /** @type {[string, Record<string, number>, number][]} */ ([
+      ['Legal alone', { [cid.legal]: 3 }, 2], ['overlap alone', { [cid.overlap]: 4 }, 1],
+      ['Legal 3 and overlap 2', { [cid.legal]: 3, [cid.overlap]: 2 }, 0], ['launch moved 5 days', { [cid.launch]: 5 }, 0],
+    ])) {
+      const r = await simulate(trial, app, t, relax);
+      note(`simulate ${name}`, gap ? r.feasibility === 'IMPOSSIBLE' && r.promise?.gapDays === gap : r.feasibility === 'HOLDS', { feasibility: r.feasibility, gapDays: r.promise?.gapDays ?? 0 });
+    }
+
+    const live = appDeps(store, site, app, sleep);
+    if (rec.mode === 'ready') {
+      if (!rec.scopeId) await save({ scopeId: (await createScope(live, app, def)).scopeId });
+      await atlasDeclare(live, app, cid);
+      const v = (await scopeStatus(live, app, rec.scopeId)).verdict;
+      note('recorded analysis: 5 days short', v.feasibility === 'IMPOSSIBLE' && v.promise?.gapDays === 5, { gapDays: v.promise?.gapDays });
+    }
+
+    // Real accounts take over the sources, and with them the right to decide.
+    /** @type {Record<string, string>} */
+    const holder = {};
+    for (const [k, { role }] of Object.entries(ATLAS_ISSUES)) {
+      let who = role === 'b' && o.b ? 'b' : 'a';
+      let st = await site.assign(rec.issues[k].key, who === 'b' ? o.b : o.a);
+      if (st !== 204 && who === 'b') {
+        who = 'a';
+        st = await site.assign(rec.issues[k].key, o.a);
+      }
+      holder[k] = who;
+      note(`assign ${k}`, st === 204, { status: st, account: who });
+    }
+    const g = await site.givePage(rec.pageId, o.a);
+    note('policy page handed to account A', g.owned, { status: g.status });
+    if (rec.mode === 'ready') {
+      await live.refreshSources(Object.values(cid));
+      const want = { legal: o.a, overlap: holder.mkt === 'b' ? o.b : o.a, launch: o.a };
+      for (const [k, id] of Object.entries(cid)) {
+        const d = await store.get('commitment', id);
+        note(`${k}: owner moved, flexibility kept`, d?.owner?.accountId === want[/** @type {keyof typeof want} */ (k)] && d?.strength === 'NEGOTIABLE' && d?.status === 'CONFIRMED', { flex: d?.flex });
+      }
+    }
+    await save({ handedOver: true });
+    return summary(true);
+  } catch (e) {
+    if (!(/** @type {any} */ (e)?.l13)) steps.push({ step: 'exception', ok: false, error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 300) });
+    return summary(false);
   }
 }

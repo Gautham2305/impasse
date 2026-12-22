@@ -3,12 +3,15 @@
  * Development-site helpers for live tests (dev harness only; the production
  * manifest has no harness function). App-side reads and test-data writes on the
  * development site. Every issue and page made here is labelled `impasse-test`
- * and titled "[Impasse test] …". Logs carry ids, statuses and counts only.
+ * and titled "[Impasse test] …", except the fictional demo company's (label
+ * `fictional-demo`, clean titles, and a first line that says it is fictional).
+ * Logs carry ids, statuses and counts only.
  */
 import api, { route } from '@forge/api';
 import { json, JSON_HEADERS, safeIds, SourceError } from './http.js';
 
 export const TEST_LABEL = 'impasse-test';
+export const DEMO_LABEL = 'fictional-demo';
 
 /** Raw call: status plus parsed body (never throws for HTTP errors). @param {Promise<any>} p */
 async function raw(p) {
@@ -127,14 +130,16 @@ async function taskTypeId(projectKey) {
 
 /**
  * Create a labelled test issue. Returns {id, key} or {error} with Jira's field errors.
- * @param {{projectKey:string, summary:string, labels:string[], duedate?:string, estimateDays?:number}} o
+ * With `description` it is a demo item: labelled fictional-demo, title as given.
+ * @param {{projectKey:string, summary:string, labels:string[], duedate?:string, estimateDays?:number, description?:string[]}} o
  */
 export async function asAppCreateTestIssue(o) {
   const fields = {
     project: { key: o.projectKey },
     issuetype: { id: await taskTypeId(o.projectKey) },
-    summary: `[Impasse test] ${o.summary}`.slice(0, 250),
-    labels: [TEST_LABEL, ...o.labels],
+    summary: (o.description ? o.summary : `[Impasse test] ${o.summary}`).slice(0, 250),
+    labels: [o.description ? DEMO_LABEL : TEST_LABEL, ...o.labels],
+    ...(o.description ? { description: { type: 'doc', version: 1, content: o.description.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) } } : {}),
     ...(o.duedate ? { duedate: o.duedate } : {}),
     ...(o.estimateDays ? { timetracking: { originalEstimate: `${o.estimateDays * 8}h` } } : {}),
   };
@@ -300,6 +305,30 @@ export async function asAppCreateTestPage(spaceId, title, paragraphs) {
   }
   if (res.status !== 200 && res.status !== 201) return { error: { status: res.status, message: String(body?.errors?.[0]?.title ?? body?.message ?? '').slice(0, 200) } };
   return { id: String(body.id), version: Number(body.version?.number ?? 1), ownerId: body.ownerId ?? body.authorId ?? null };
+}
+
+/** Create a page of the fictional demo company. @param {string} spaceId @param {string} title @param {{h?:string, p?:string}[]} blocks */
+export async function asAppCreateDemoPage(spaceId, title, blocks) {
+  const value = blocks.map((b) => (b.h ? `<h2>${esc(b.h)}</h2>` : `<p>${esc(b.p ?? '')}</p>`)).join('');
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ spaceId, status: 'current', title, body: { representation: 'storage', value } }) });
+  const body = await res.json().catch(() => null);
+  if (res.status !== 200 && res.status !== 201) return { error: { status: res.status, message: String(body?.errors?.[0]?.title ?? body?.message ?? '').slice(0, 200) } };
+  return { id: String(body.id) };
+}
+
+/** Hand a page the app itself owns to another account; body unchanged. @param {string} pageId @param {string} accountId */
+export async function asAppGivePage(pageId, accountId) {
+  const got = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}?body-format=storage`, { headers: { Accept: 'application/json' } });
+  const page = await json(got, 'PAGE');
+  if (page.ownerId === accountId) return { status: 200, owned: true };
+  if (page.ownerId !== page.authorId) return { status: 0, owned: false }; // already handed over: leave it alone
+  const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}`, {
+    method: 'PUT',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ id: String(pageId), status: 'current', title: page.title, ownerId: accountId, version: { number: Number(page.version.number) + 1 }, body: { representation: 'storage', value: page.body.storage.value } }),
+  });
+  const after = await json(await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}`, { headers: { Accept: 'application/json' } }), 'PAGE');
+  return { status: res.status, owned: after.ownerId === accountId };
 }
 
 /** Replace the body of a test page this harness created (source change for L11). @param {string} pageId @param {string[]} paragraphs */
