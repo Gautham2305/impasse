@@ -9,7 +9,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ## 0h. Final release validation (2026-12-22; read this first)
 
-**Code.** Commits `c5a30c1` to `1075339`, then docs. Development is on **4.36.0**. Local only: no remote, nothing pushed. **Production is 2.1.0 (from `0e2d0e6`), not installed anywhere yet.** No scope change. Details, evidence and fixtures: VERIFICATION.md, "Final release validation". Demo script: [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
+**Code.** Commits `c5a30c1` to `1075339`, then docs. Development is on **5.x** with personal data reporting (`383dde9`, `8555269`; new scope `report:personal-data`, approved on the development site only). Local only: no remote, nothing pushed. **Production is 2.1.0 (from `0e2d0e6`), not installed anywhere yet.** It does not have personal data reporting; deploying it needs the developer's yes. Details, evidence and fixtures: VERIFICATION.md, "Final release validation". Demo script: [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
 
 **Done.** Eight defects fixed (pickers, simulation table, date basis, four cases of one analysis colouring another's answers, receipts that could not be reopened). Atlas 2.0 fixtures on real Jira and Confluence data (`scripts/run-atlas.ps1 -Take <name> -Mode sources|ready`; idempotent). Lifecycle run live over MCP and the harness.
 
@@ -212,7 +212,7 @@ Next, in order: (1) developer: `forge login`; import Edge cookies for user A int
 - Repo `D:\Codegeist\impasse` (git, branch main). App id `8047da57-dca4-4aa5-bd00-9be49f96b04b`; development environment id `dd3c133b-bccd-4c59-852b-6409882f74f3`.
 - Dev site `one-atlas-shxs.atlassian.net`, cloudId `67ed25bb-d7d3-4e5a-9449-7685c708ee22`. **One shared installation** `480ac34b-3f0a-48fe-a55a-9648f394eed1` (Jira required, Confluence optional), development **4.10.0** [V]. Forge CLI 16.2.0; runtime nodejs24.x arm64.
 - Plan: Jira and Confluence **Enterprise Demo** [R]. Two users: the developer (user A) and user B (Jira and Confluence user roles only, no admin, no manually added groups; no billing warning shown) [R].
-- Scopes (dev): `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app`, + dev-only `write:page:confluence`, `read:space:confluence`. Production manifest must not include the dev-only ones (test enforces).
+- Scopes (dev): `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app`, `report:personal-data`, + dev-only `write:page:confluence`, `read:space:confluence`. Production manifest must not include the dev-only ones (test enforces).
 - Manifest is generated: `node tools/gen-manifest.mjs` (dev, harness) · `--confluence-test-data` (current dev build) · `--production` (no harness, no test-data scopes).
 - Harness (dev only, env `IMPASSE_DEV_HARNESS=1`, key in gitignored `.harness/key`, URL in `.harness/url`): `scripts/run-harness.ps1 -Spike <name> [-Issue KEY] [-Wait s]`. Results: `forge logs -e development -n N --since Xm > .harness\file.txt`.
 - Commands: `npm test` / `npm run verify` (typecheck, tests, secret scan); `node tools/verify-receipt.mjs receipt.json [--pubkey …]`.

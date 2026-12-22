@@ -500,7 +500,7 @@ The Rovo agent and the Confluence macro now declare the same `mark.svg` as the i
 
 **Defect found and fixed.** Version 2.0.0 saved Jira display names of commitment owners. Production had no installations, so no production data was affected. People are now stored as account IDs only; a name saved by an earlier development version is dropped when its record is next saved. Tests: `test/privacy.test.js`. Live on development 4.36.0: L13 31/31 (PLAT-33580 to 33583, page 8519681), and the filming analysis is unchanged at 5 days short.
 
-**Is reporting required for account IDs alone?** Not settled in Atlassian's formal guide. Atlassian staff have said on the developer forum that an account ID alone is not personal data ([summary of those statements](https://community.developer.atlassian.com/t/does-a-bare-accountid-require-personal-data-reporting-and-must-accountid-references-be-erased-after-account-closure/102147)). Reporting is **not implemented**; it would need the `report:personal-data` permission. If the distribution form's personal-data answer stays "Yes", reporting has to be built. Uninstalling removes stored data under Atlassian's 28-day schedule.
+**Is reporting required for account IDs alone?** Not settled in Atlassian's formal guide. Atlassian staff have said on the developer forum that an account ID alone is not personal data ([summary of those statements](https://community.developer.atlassian.com/t/does-a-bare-accountid-require-personal-data-reporting-and-must-accountid-references-be-erased-after-account-closure/102147)). Because the form's answer stays "Yes", reporting was built afterwards: see "Personal data reporting" below. Production 2.1.0 does not have it. Uninstalling removes stored data under Atlassian's 28-day schedule.
 
 ### Production readiness (before the deployment)
 
@@ -523,3 +523,17 @@ The Rovo agent and the Confluence macro now declare the same `mark.svg` as the i
 ### Fixtures left on the site
 
 Label `fictional-demo`. Atlas 2.0 takes: rehearsal PLAT-33544–33548, `a` PLAT-33549–33553, `b` PLAT-33554–33558, `solo` PLAT-33559–33563, with policy pages 7962625, 8060929, 8192001 and 8192024. L13 runs: PLAT-33564–33567 with page 8257537, and PLAT-33568–33570 and 33572 with page 7995403. Take `a` is for filming; see [DEMO_RUNBOOK.md](../DEMO_RUNBOOK.md).
+
+### Personal data reporting (2026-12-22, commits `383dde9`, `8555269`)
+
+On development only; production 2.1.0 does not have it.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Automated tests | 323 pass, 0 fail; typecheck and secret scan clean | Local |
+| First live run | **Failed**: Forge read limit (429), because the listing also read old live-test records. Fixed: read only this ledger's keys, and wait when throttled | Live, development 5.0.0 |
+| Live run after the fix | Pass. Atlassian's published closed test account was answered `closed`; its ID was gone from every record; the receipt naming it went from Valid to erased; an unrelated receipt stayed Valid; the open proposal was withdrawn; re-reading the source did not bring the ID back | Live, isolated test ledger |
+| The site's own ledger | 4 account IDs reported, 0 closed, so nothing was erased | Live |
+| Regression | L13 journey 31/31 (PLAT-33584 to 33587, page 8224779); filming scope still "Impossible by 5 days"; L16 receipt and rehearsal receipt Valid | Live |
+| Runs on Atlassian | Eligible | `forge deploy`, 5.0.0 |
+| Not verified | The hourly job starting the report by itself on the live site (covered by a local test). No hourly run was logged between the 5.0.0 upgrade and 13:48 UTC, and no error either; the last one seen was 11:45 UTC, on the version before. Check for `"event":"sweep"` and a `privacy:` job in the logs; the erased-receipt message seen in a browser | |

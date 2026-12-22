@@ -38,6 +38,7 @@ Raw outputs: `docs/evidence/sast-2026-12-21/`.
   | `read:page:confluence` | `GET /wiki/api/v2/pages` and `/pages/{id}` (scopes confirmed with the Forge API scope tool) |
   | `read:confluence-content.summary` | required by the Confluence page events Impasse subscribes to (Forge events reference) |
   | `storage:app` | the ledger |
+  | `report:personal-data` | the weekly report of stored account IDs to Atlassian, and erasure of closed accounts (`src/services/privacy.js`) |
 
   No egress, remotes or CSP relaxations. The two Confluence write scopes are development-only, and a test enforces this.
 - **`asApp()`**: only in notification comments (fixed issue, fixed text, de-duplicated by comment property) and the dev harness. Every caller-facing read is computed from what the caller can view (A4 boundary test).

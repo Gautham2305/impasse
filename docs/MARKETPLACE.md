@@ -18,7 +18,7 @@ Checked 2026-12-22 against Atlassian's public documentation and production 2.1.0
 
 ## Needed by both editions
 
-- [ ] Personal data reporting and closed-account handling, because the form's answer is "Yes"
+- [ ] Personal data reporting and closed-account handling, because the form's answer is "Yes": built and checked on development 5.x, **not in production 2.1.0 yet**
 - [ ] Contact email in the privacy policy and terms, and both published at public URLs
 - [ ] Fresh production install test
 

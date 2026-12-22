@@ -23,7 +23,9 @@ Impasse does not copy names, email addresses or profile pictures from Atlassian 
 
 **Who can see it.** In Impasse, users see details only of items they can already view in Jira and Confluence. The publisher can see technical logs, which are designed not to contain names, account IDs or issue content.
 
-**How long.** Data is kept while the app is installed. After it is uninstalled, Atlassian deletes the app's stored data under its retention schedule, currently 28 days. Impasse has no control yet for deleting one person's records while it stays installed. Signed receipts name the people who approved an agreement by account ID, and cannot be edited without breaking their signature. Copies that users export are outside our control.
+**How long.** Data is kept while the app is installed. After it is uninstalled, Atlassian deletes the app's stored data under its retention schedule, currently 28 days. Copies that users export are outside our control.
+
+**Closed accounts.** Every 7 days, Impasse sends Atlassian the account IDs it stores and the date they were last obtained, and Atlassian answers which accounts are closed. For a closed account, Impasse removes the ID from its records and withdraws open proposals that name it. Signed receipts cannot be edited without breaking their signature, so if a receipt names a closed account its contents are deleted; its number, date, hash and signature stay, and it is shown as erased. Impasse keeps a one-way hash of the closed ID, only so that it does not store the ID again when it next reads Jira. Titles and page wording written by your team are not changed.
 
 **Your rights.** To ask about access, correction or deletion, write to the contact above. We may need to work with your site administrator, who controls the installation.
 
