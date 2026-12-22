@@ -19,6 +19,7 @@ You can also open it from the Jira top bar: **Apps → Impasse**.
 | Proof | Numbered markers 1–8 on the timeline; hovering or focusing one highlights the matching line under "Why it can't hold", and the reverse |
 | Possible solutions | Move the promised date (resolves), Legal alone (Still 2 days short), overlap alone (Still 1 day short), combined (resolves). **Simulate** the combination → "Your original deadline is mathematically feasible", "5 days recovered", the simulation bar lists both changes |
 | Adjust each commitment | −/+ buttons, slider, unit and valid range; going past the owner's limit shows a warning; **Reset simulation** restores the original |
+| Agreements | An analysis with an accepted proposal shows **Agreements** below the commitments, each with Valid / Not valid and **View receipt** |
 | Demo guard | No proposal button; "Proposals are turned off in the demo." |
 | New analysis | Project and work-item search lists only what you can open; Confluence title search (exact title, or a word in recently updated pages) and paste-a-link; **Preview commitments** shows the breakdown before **Create analysis** |
 | Theme | Switch Jira to dark mode (profile → Theme): text, timeline and lozenges stay readable |

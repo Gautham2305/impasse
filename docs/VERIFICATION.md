@@ -401,3 +401,56 @@ Confluence (runs `ufa1797860141` and `ufa1797860513`, development 4.25.0):
 | Mock preview (real ADS light/dark theme CSS, made-up picker data) | Home, demo conflict (Feb 1 promised, Feb 6 earliest, 5 days short, from the solver), Legal alone "Still 2 days short", combined "feasible, 5 days recovered", new analysis pickers and preview, approve → receipt; light and dark; 375 px with no horizontal overflow; no console errors. Inspected by the agent in the session's browser |
 | Inside Jira / Confluence after 4.27.0 | **Not checked.** Needs the developer in Edge (docs/MANUAL-UI-CHECK.md) |
 | L16 | **Not run** (needs the developer) |
+
+## Final release validation (2026-12-22, development only)
+
+Commits `c5a30c1`, `608492f`, `1de7c54`, `a68d56d`, `2058648`, `1075339`. Each row says where the evidence comes from: **Live** (development site), **Local** (tests or the mock preview), or an earlier version.
+
+### Defects found and fixed
+
+| Defect | Root cause | Fix |
+|---|---|---|
+| Work-item picker sometimes said "No matches you can open" for issues that exist (PLAT-33542, PLAT-33543) | No pending state, stale answers were not cancelled, and exact keys depended on Jira's suggestion endpoint | Exact keys are read directly. Pending, empty and failed are separate states in all three pickers |
+| Simulation table showed recorded values | It rendered the recorded model during a simulation | It shows simulated values, marked as such |
+| "Not started as of" date differed from the receipt's date | Status facts used UTC−12 without saying so; receipts use UTC | Status facts use the creator's Atlassian time zone and state the basis |
+| Agent answers listed issues from other analyses | The timeline took every visible task in the site ledger | Rows are limited to the analysis (not a leak: the caller could view them) |
+| Ways out named a rule "Reading from page text" | The source label was used instead of the rule | The rule is stated in words |
+| Previews and pre-flight checks said Impossible because of an unrelated conflict | They analysed everything visible. The accept decision was already limited to affected work | They use the same reach as the accept check |
+| A correct refusal was explained with another analysis's proof | The disclosed proof was recomputed over everything visible. Decision, recorded conflict and privacy check were right | The proof covers the affected work only |
+| A receipt could not be reopened after leaving the approval screen | Its only link was on that screen | Each analysis lists its **Agreements**. Every entry passes the receipt's own visibility check |
+
+### Lifecycle
+
+| Stage | Result | Evidence |
+|---|---|---|
+| Discovery from Jira and Confluence | 5 issues, 1 page, 16 commitments, 1 needing confirmation | Live, by the harness and services. **The New analysis page in Jira was not operated on this version** |
+| Confirmation and flexibility | The rule stays unconfirmed until its owner confirms it | Live, by the harness (the app owned the sources at that moment) |
+| Contradiction and proof | 5 days short, earliest Sat, Feb 6, 2027 | Live, harness and MCP |
+| Simulations | Legal 3: 2 short. Overlap 4: 1 short. Legal 3 + overlap 2: holds. Launch moved to Feb 6: holds | Live, harness and MCP |
+| Proposal and approval, one owner | Move the launch to Feb 6: proposed, approved and accepted as account A over MCP | Live |
+| Approval by two accounts | Legal 10→7 and overlap 2 (code 83MT-F3ST): **account A approved, account B has not.** Impasse correctly keeps it pending | Live, incomplete |
+| Receipt | `rcpt:01MAEDC1MSYJMKP6GF6A0R056G`: all five checks valid when issued | Live |
+| Independent verification | `tools/verify-receipt.mjs` with the pinned key: VALID, PROVEN. A tampered copy: INVALID, FAILED. No key given: UNPINNED. The key's hash matches the one read from the site's key store | Live receipt, checked offline |
+| External MCP client | Claude Code as account A: list, status, explain, resolutions, simulate, check, propose, approve, accept, verify | Live |
+| Competing promises | Two promises, each holding alone, accepted at the same moment: one accepted, one refused (4.30.0). On 4.31.0 the refusal's proof names both promises, 1 day apart | Live, **one client and one account**. Two separate clients on two accounts passed on an earlier version (L8, 2026-12-21) |
+| Source change → stale → broken → second agreement | `live_l13`, 31/31 steps: estimate 12→14 days, receipt stale, then broken with a new proof, then a chained second receipt | Live, 4.30.0, by the harness |
+| Permission isolation | S7, L17, L3 as account B | Live, **earlier version** (2026-12-21); regression tests pass now |
+| L16 permission loss | **Not run.** Safe procedure in [L16-PERMISSION-LOSS.md](L16-PERMISSION-LOSS.md). The fixture is intact: receipt valid and unapplied, 09EG-98FP untouched | Local only |
+| Rovo agent | **Not run** on this version | – |
+| Issue panel, macro, admin page inside Atlassian | **Not checked** on this version | – |
+| Installation | One installation, Jira and Confluence, up to date | Live, `forge install list` |
+| Production manifest | Built in memory: no harness, no web trigger, no external hosts, and only `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app` | Local. **No production deploy or fresh install was done** |
+
+### Checks on the final code
+
+| Check | Result |
+|---|---|
+| Test suite (six parallel parts) | 312 pass, 0 fail. Some tests are counted more than once because files import each other |
+| Typecheck, `static/app` build, secret scan | Clean; clean; passed (251 files) |
+| `forge lint` (in the deploy) | No issues |
+| Development deploy | **4.31.0**, eligible for Runs on Atlassian, no scope change |
+| Agreements list | Local mock preview: shown, opens the receipt, no console errors. Not yet seen inside Jira |
+
+### Fixtures left on the site
+
+Label `fictional-demo`. Atlas 2.0 takes: rehearsal PLAT-33544–33548, `a` PLAT-33549–33553, `b` PLAT-33554–33558, `solo` PLAT-33559–33563, with policy pages 7962625, 8060929, 8192001 and 8192024. L13 run: PLAT-33564–33567 and page 8257537. Take `a` is for filming; see [DEMO_RUNBOOK.md](../DEMO_RUNBOOK.md).

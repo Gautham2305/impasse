@@ -1,4 +1,4 @@
-# Impasse — Session handover (updated 2026-12-21)
+# Impasse — Session handover (updated 2026-12-22)
 
 For a fresh Claude Code session. **Do not restart ideation, planning or implementation.** Continue from "Next actions" (§6).
 Source documents: [docs/BLUEPRINT.md](docs/BLUEPRINT.md) (plan v2 + §18 amendments A1–A7, binding), [docs/VERIFICATION.md](docs/VERIFICATION.md) (the **only** source of truth for measured results), [docs/MANUAL-UI-CHECK.md](docs/MANUAL-UI-CHECK.md) (UI URLs and expectations).
@@ -7,7 +7,19 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ---
 
-## 0g. UI/UX and branding sprint (2026-12-21/22, overnight; read this first)
+## 0h. Final release validation (2026-12-22; read this first)
+
+**Code.** Commits `c5a30c1` to `1075339`, then docs. Development is on **4.31.0**. Local only: no remote, nothing pushed. **Production is not deployed.** No scope change. Details, evidence and fixtures: VERIFICATION.md, "Final release validation". Demo script: [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
+
+**Done.** Eight defects fixed (pickers, simulation table, date basis, four cases of one analysis colouring another's answers, receipts that could not be reopened). Atlas 2.0 fixtures on real Jira and Confluence data (`scripts/run-atlas.ps1 -Take <name> -Mode sources|ready`; idempotent). Lifecycle run live over MCP and the harness.
+
+**Open: needs the developer**
+1. Account B: approve 83MT-F3ST in Impasse → Approvals.
+2. Edge, both accounts: DEMO_RUNBOOK.md scenes 2 to 6 on take `a`, then Rovo, the issue panel and the macro. This also validates the UI inside Atlassian.
+3. L16: docs/L16-PERMISSION-LOSS.md. Never approve 09EG-98FP.
+4. Production deploy, fresh install and distribution link: steps in 0e. Then put the link in docs/JUDGE_GUIDE.md §1.
+
+## 0g. UI/UX and branding sprint (2026-12-21/22, overnight)
 
 **Code.** `a04a1ea` redesign and branding, then a docs/labels commit on top (see `git log`). Development is on **4.27.0** (two deploys this sprint; Runs on Atlassian eligible per the CLI). **Production is not deployed. Nothing pushed. L16 not run.** No scope change (still `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app`, plus the dev-only test scopes).
 
