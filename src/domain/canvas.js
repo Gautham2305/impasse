@@ -30,10 +30,12 @@ export function canvasData(g, v) {
   const edges = g.edges
     .filter((/** @type {any} */ e) => e.cid)
     .map((/** @type {any} */ e) => ({ cid: e.cid, kind: e.kind, from: e.from, to: e.to, negotiable: e.negotiable, flex: e.flex, status: e.status }));
+  // The site's ledger is shared: draw only work this analysis has a commitment about.
+  const involved = new Set(edges.flatMap((/** @type {any} */ e) => [e.from, e.to]).map((/** @type {string} */ id) => g.events.get(id)?.task ?? id));
   const p = v.promise;
   return {
     feasible: ok,
     schedule: ok ? 'witness' : alt ? 'without_promise' : 'none',
     promise: p ? { milestone: p.milestone, promised: formatDate(p.promised), earliest: p.earliest === null ? null : formatDate(p.earliest), gapDays: p.gap } : null,
-    rows: [...tasks.values()].sort((a, b) => (a.lane < b.lane ? -1 : a.lane > b.lane ? 1 : a.id < b.id ? -1 : 1)), edges };
+    rows: [...tasks.values()].filter((r) => involved.has(r.id)).sort((a, b) => (a.lane < b.lane ? -1 : a.lane > b.lane ? 1 : a.id < b.id ? -1 : 1)), edges };
 }

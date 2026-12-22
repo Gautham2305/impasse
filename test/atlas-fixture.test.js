@@ -10,7 +10,7 @@ import { fakeSite } from './l13-harness.test.js';
 const A = 'account-a-0001';
 const B = 'account-b-0001';
 
-function demoSite() {
+export function demoSite() {
   const site = fakeSite({ searchLagCalls: 1 });
   const made = { issues: 0, pages: 0 };
   const createIssue = site.createIssue;
@@ -38,7 +38,7 @@ function demoSite() {
   };
   return { site, made };
 }
-const opts = (site, mode, take = 'a') => ({ take, mode, projectKey: 'PLAT', a: A, b: B, site, sleep: async () => {}, searchWaitMs: 20_000 });
+export const opts = (site, mode, take = 'a') => ({ take, mode, projectKey: 'PLAT', a: A, b: B, site, sleep: async () => {}, searchWaitMs: 20_000 });
 const failed = (r) => JSON.stringify(r.steps.filter((s) => !s.ok));
 
 test('sources: expected figures hold, the ledger is untouched, a repeat creates nothing', async () => {

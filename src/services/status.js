@@ -6,7 +6,7 @@
 import { compile, withRelaxation } from '../domain/compile.js';
 import { analyze, bindingChain } from '../domain/solver.js';
 import { canvasData } from '../domain/canvas.js';
-import { summarize, HOLDS_DISCLAIMER } from '../domain/explain.js';
+import { summarize, statement, HOLDS_DISCLAIMER } from '../domain/explain.js';
 import { resolutions, optimalityLabel } from '../domain/resolve.js';
 import { formatDate, labelDate, D_MIN, D_MAX } from '../domain/dates.js';
 import { validateCommitment, InvalidCommitmentError } from '../domain/model.js';
@@ -134,7 +134,9 @@ async function visibleAttention(/** @type {any} */ oracle, /** @type {string} */
 
 /** @param {any} g @param {any} o */
 function describeOption(g, o) {
-  const name = (/** @type {string} */ cid) => g.commitments.get(cid)?.source?.label ?? g.commitments.get(cid)?.label ?? cid;
+  // The rule itself, not where it came from: "Reading from page text" tells an agent nothing.
+  const edges = new Map(g.edges.map((/** @type {any} */ e) => [e.cid, e]));
+  const name = (/** @type {string} */ cid) => (edges.has(cid) ? statement(g, edges.get(cid)) : cid);
   if (o.type === 'MOVE_PROMISE') return { type: o.type, cid: o.cid, from: labelDate(o.from), to: labelDate(o.to), toDate: formatDate(o.to), days: o.days, withinFlex: o.withinFlex, label: 'Exact — the earliest provable date', verified: o.verified };
   if (o.type === 'SINGLE_LEVER') return { type: o.type, cid: o.cid, what: name(o.cid), requiredDays: o.required, flex: o.flex, sufficient: o.sufficient, label: o.sufficient ? 'Exact — fewest days on this lever' : 'Not enough alone', verified: o.verified };
   return {
