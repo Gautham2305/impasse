@@ -15,3 +15,6 @@ docs/evidence/raw/
 # security scan outputs (local)
 security-audit-artifacts/
 static/app/mock/fixtures.json
+
+# Production source tree (tools/prepare-production.mjs)
+.production/

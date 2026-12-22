@@ -428,12 +428,12 @@ Commits `c5a30c1`, `608492f`, `1de7c54`, `a68d56d`, `2058648`, `1075339`. Each r
 | Contradiction and proof | 5 days short, earliest Sat, Feb 6, 2027 | Live, harness and MCP |
 | Simulations | Legal 3: 2 short. Overlap 4: 1 short. Legal 3 + overlap 2: holds. Launch moved to Feb 6: holds | Live, harness and MCP |
 | Proposal and approval, one owner | Move the launch to Feb 6: proposed, approved and accepted as account A over MCP | Live |
-| Approval by two accounts | Legal 10→7 and overlap 2 (A's code 83MT-F3ST, B's code HSYD-5KCH; codes are per approver, and both were recomputed from the record): **account A approved, account B has not.** Impasse correctly keeps it pending | Live, incomplete |
+| Approval by two accounts | **PASS on 4.31.0.** Legal 10→7 and overlap 2: account A approved over MCP (code 83MT-F3ST), account B approved in Impasse in Jira (code HSYD-5KCH; codes are per approver). Receipt `rcpt:01MAEEQDKQB67SE5ZT03F9GEVE`, 16 commitments, 2 approvals, all five checks valid over MCP and in the UI. The offline verifier with the pinned key: VALID, PROVEN. Not applied to Jira. The analysis now holds on Feb 1 | Live. B's screens reported by the developer; the record and receipt checked by the agent |
 | Receipt | `rcpt:01MAEDC1MSYJMKP6GF6A0R056G`: all five checks valid when issued | Live |
 | Independent verification | `tools/verify-receipt.mjs` with the pinned key: VALID, PROVEN. A tampered copy: INVALID, FAILED. No key given: UNPINNED. The key's hash matches the one read from the site's key store | Live receipt, checked offline |
 | External MCP client | Claude Code as account A: list, status, explain, resolutions, simulate, check, propose, approve, accept, verify | Live |
 | Competing promises | Two promises, each holding alone, accepted at the same moment: one accepted, one refused (4.30.0). On 4.31.0 the refusal's proof names both promises, 1 day apart | Live, **one client and one account**. Two separate clients on two accounts passed on an earlier version (L8, 2026-12-21) |
-| Source change → stale → broken → second agreement | `live_l13`, 31/31 steps: estimate 12→14 days, receipt stale, then broken with a new proof, then a chained second receipt | Live, 4.30.0, by the harness |
+| Source change → stale → broken → second agreement | `live_l13`, 31/31 steps, on 4.30.0 and again on 4.31.0: estimate 12→14 days, receipt stale, then broken with a new proof, then a chained second receipt | Live, by the harness |
 | Permission isolation | S7, L17, L3 as account B | Live, **earlier version** (2026-12-21); regression tests pass now |
 | L16 permission loss | **Not run.** Safe procedure in [L16-PERMISSION-LOSS.md](L16-PERMISSION-LOSS.md). The fixture is intact: receipt valid and unapplied, 09EG-98FP untouched | Local only |
 | Rovo agent | **Not run** on this version | – |
@@ -451,6 +451,17 @@ Commits `c5a30c1`, `608492f`, `1de7c54`, `a68d56d`, `2058648`, `1075339`. Each r
 | Development deploy | **4.31.0**, eligible for Runs on Atlassian, no scope change |
 | Agreements list | Local mock preview: shown, opens the receipt, no console errors. Not yet seen inside Jira |
 
+### Live regression on 4.31.0 (harness, ~14:20 IST)
+
+| Check | Result |
+|---|---|
+| `live_l13` full journey (run `l131797929255`) | PASS, 31/31 |
+| `live_l5` source changes during approval | PASS, 7 steps |
+| `live_l7` interrupted write-back | PASS, 12 steps |
+| `live_l11` sweep fallback | PASS, 11 steps |
+| `live_recovery` duplicates, claims, expired leases, budget cap | PASS |
+| `live_negotiation` changed consequences need a new approval | PASS |
+
 ### Fixtures left on the site
 
-Label `fictional-demo`. Atlas 2.0 takes: rehearsal PLAT-33544–33548, `a` PLAT-33549–33553, `b` PLAT-33554–33558, `solo` PLAT-33559–33563, with policy pages 7962625, 8060929, 8192001 and 8192024. L13 run: PLAT-33564–33567 and page 8257537. Take `a` is for filming; see [DEMO_RUNBOOK.md](../DEMO_RUNBOOK.md).
+Label `fictional-demo`. Atlas 2.0 takes: rehearsal PLAT-33544–33548, `a` PLAT-33549–33553, `b` PLAT-33554–33558, `solo` PLAT-33559–33563, with policy pages 7962625, 8060929, 8192001 and 8192024. L13 runs: PLAT-33564–33567 with page 8257537, and PLAT-33568–33570 and 33572 with page 7995403. Take `a` is for filming; see [DEMO_RUNBOOK.md](../DEMO_RUNBOOK.md).
