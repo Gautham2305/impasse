@@ -480,7 +480,7 @@ New fictional items in four existing Jira projects that belong to different depa
 | Source change: Engineering 12 → 14 days in Jira | PASS: receipt **Stale** ("12 → 14"), plan impossible by 2 days, earliest Feb 3 | The app edited the real Jira field and queued the hint a Jira event would send (the app ignores events from its own edits). The Jira event itself was not exercised here |
 | Receipt status becomes Broken | **Not observed in this run.** It happens at the hourly sweep; passed live in L13 | – |
 
-**Defect found and fixed: copied receipts failed verification.** The text form of an MCP response drops empty fields, while the structured form keeps them. A receipt copied from the text therefore failed the hash check, offline and in the app. Both verifiers now put back the known empty fields when they are absent, and still require the exact signed hash. Test: a copy without empty fields is VALID; six altered copies are INVALID.
+**Defect found and fixed: copied receipts failed verification.** The text form of an MCP response drops empty fields, while the structured form keeps them. A receipt copied from the text therefore failed the hash check, offline and in the app. Both verifiers now put back the known empty fields when they are absent, and still require the exact signed hash. Test: a copy without empty fields is VALID; six altered copies are INVALID. Live, with the real receipt: the previous version rejected the copy; **4.35.0 accepts it and still rejects a tampered one.**
 
 ### Branding
 
