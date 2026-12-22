@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useEffect } from 'react';
 import { call } from './api.js';
 import { compileModel, solve, leversOf, describeCommitment, relaxedValue, commitmentRows } from './solve.js';
-import { verdictSummary, chainOf, valueText, leverVerb, relaxOf, sameRelax, days, parseDate, KIND_TEXT } from './model.js';
+import { verdictSummary, chainOf, valueText, leverVerb, relaxOf, sameRelax, days, parseDate, shortDay, KIND_TEXT } from './model.js';
 import { Banner, Icon, Lozenge, Skeleton, TopBar, useDelayed } from './ui.jsx';
 import OwnerPanel from './Owner.jsx';
 import Canvas from './Canvas.jsx';
@@ -289,7 +289,31 @@ function Commitments({ rows }) {
 
 /* ---------- page ---------- */
 
-export default function ScopeView({ id, sample, onHome }) {
+/** Signed agreements already made in this analysis. Nothing is shown when there are none. */
+function Agreements({ id, openReceipt }) {
+  const [r, setR] = useState(/** @type {any} */ (null));
+  const load = useCallback(async () => setR(await call('scope-receipts', { scopeId: id })), [id]);
+  useEffect(() => { load(); }, [load]);
+  if (!r || (r.ok && r.data.receipts.length === 0)) return null;
+  return (
+    <section className="block" aria-labelledby="agreements-title">
+      <h2 id="agreements-title">Agreements</h2>
+      {!r.ok && <Banner tone="error" title="Agreements couldn’t be loaded" actions={<button type="button" className="btn subtle-btn" onClick={load}>Try again</button>}>{r.summary}</Banner>}
+      {r.ok && (
+        <ul className="field-list">
+          {r.data.receipts.map((/** @type {any} */ a) => (
+            <li key={a.receiptId}>
+              <span><Lozenge tone={a.valid ? 'success' : 'danger'}><Icon name={a.valid ? 'check' : 'warn'} /> {a.valid ? 'Valid' : 'Not valid'}</Lozenge> Accepted {shortDay(a.issuedAt)} (UTC){a.valid ? '' : `. ${a.statusLine}`}</span>
+              <span><button type="button" className="btn subtle-btn" aria-label={`View receipt accepted ${shortDay(a.issuedAt)}`} onClick={() => openReceipt(a.receiptId)}>View receipt</button></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export default function ScopeView({ id, sample, onHome, openReceipt }) {
   const [state, setState] = useState(/** @type {any} */ ({ loading: true }));
   const [relax, setRelax] = useState(/** @type {Record<string, number>} */ ({}));
   const [beyond, setBeyond] = useState(false);
@@ -487,6 +511,7 @@ export default function ScopeView({ id, sample, onHome }) {
         </section>
       )}
 
+      {!sample && !moved && <Agreements id={id} openReceipt={openReceipt} />}
       {!sample && !moved && <OwnerPanel commitments={base.model.commitments} attention={base.attention} describe={(c) => describeCommitment(g, c)} onChanged={reload} />}
 
       {base.scope?.asOf && <p className="footnote"><Icon name="info" /> Status facts in this analysis, such as “not started”, were recorded for {base.scope.asOf.date} ({base.scope.asOf.basis}), the day it was created. They aren’t updated daily.</p>}

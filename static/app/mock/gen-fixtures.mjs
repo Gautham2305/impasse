@@ -7,7 +7,7 @@ import { scopeStatus, analysesOverview } from '../../../src/services/status.js';
 import { sampleStatus } from '../../../src/services/sample.js';
 import { runTool } from '../../../src/services/tools.js';
 import { propose, approvalView, approve } from '../../../src/services/negotiation.js';
-import { getReceipt } from '../../../src/services/receiptview.js';
+import { getReceipt, scopeReceipts } from '../../../src/services/receiptview.js';
 import { addToIndex } from '../../../src/services/discover.js';
 
 const w = world();
@@ -38,5 +38,6 @@ writeFileSync(new URL('./fixtures.json', import.meta.url), JSON.stringify({
   'impasse-list-scopes': list,
   'impasse-inbox': inbox,
   receipt: ok(receipt),
+  'scope-receipts': ok(await scopeReceipts(w.deps(me), me, 'scope:atlas')),
 }, null, 1));
 console.log('fixtures written');

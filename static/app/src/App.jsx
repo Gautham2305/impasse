@@ -22,7 +22,7 @@ export default function App() {
   }, [route]);
   const home = () => setRoute({ name: 'home' });
   let page;
-  if (route.name === 'scope') page = <ScopeView key={route.id} id={route.id} sample={!!route.sample} onHome={home} />;
+  if (route.name === 'scope') page = <ScopeView key={route.id} id={route.id} sample={!!route.sample} onHome={home} openReceipt={(rid) => setRoute({ name: 'receipt', id: rid })} />;
   else if (route.name === 'new') page = <NewAnalysis onHome={home} onCreated={(id) => id && setRoute({ name: 'scope', id })} />;
   else if (route.name === 'inbox') page = <Inbox onHome={home} openReceipt={(id) => setRoute({ name: 'receipt', id })} />;
   else if (route.name === 'receipt') page = <Receipt id={route.id} onHome={home} />;

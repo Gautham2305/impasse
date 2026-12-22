@@ -12,6 +12,7 @@ import { receiptStatus, statusLine, contentHashOf, checkMath, RECEIPT_SCHEMA } f
 import { verifySignature, KEYRING_KEY } from './keyring.js';
 import { AUTHORITATIVE } from './view.js';
 import { writeBackStatus } from './outbox.js';
+import { loadScope } from './status.js';
 
 const NOT_FOUND = () => new ImpasseError('NOT_FOUND', 'Receipt not found.');
 export const MAX_RECEIPT_JSON = 64 * 1024;
@@ -53,6 +54,25 @@ export async function getReceipt(deps, principal, receiptId) {
     export: { body: rec.body, contentHash: rec.contentHash, kid: rec.kid, alg: rec.alg, signature: rec.signature, publicKey: meta?.alg === 'Ed25519' ? meta.publicKey : null },
     ...AUTHORITATIVE,
   };
+}
+
+const LISTED = 5;
+
+/**
+ * The latest agreements of one analysis, newest first, so a receipt can be reopened after
+ * the approval screen is gone. Each goes through getReceipt's own visibility check; one the
+ * caller may not view is left out without a trace.
+ * @param {{store:any, oracle:any}} deps @param {string} principal @param {string} scopeId
+ */
+export async function scopeReceipts(deps, principal, scopeId) {
+  const scope = await loadScope(deps, principal, scopeId);
+  const rows = await deps.store.query('receipt', { attr: 'scopeId', equals: scope.id, limit: 100 });
+  const ids = rows.map((/** @type {any} */ r) => r.value.id).sort().reverse().slice(0, LISTED);
+  const seen = await Promise.all(ids.map((/** @type {string} */ id) => getReceipt(deps, principal, id).catch((e) => {
+    if (e instanceof ImpasseError && e.code === 'NOT_FOUND') return null;
+    throw e;
+  })));
+  return { receipts: seen.flatMap((r) => (r ? [{ receiptId: r.receiptId, issuedAt: r.issuedAt, valid: r.valid, statusLine: r.statusLine }] : [])) };
 }
 
 /** @param {{store:any}} deps @param {string} json */

@@ -22,7 +22,7 @@ import { sampleStatus, sampleSimulate } from '../services/sample.js';
 import { macroStatus, issueCommitments } from '../services/surfaces.js';
 import { applyToJira } from '../services/writeback.js';
 import { confirmReading, declareLever, markPromise, listUnreadable, releaseSource } from '../services/commitments.js';
-import { getReceipt } from '../services/receiptview.js';
+import { getReceipt, scopeReceipts } from '../services/receiptview.js';
 import { publicKeys, rotateKey } from '../services/keyring.js';
 import { asUserIsAdmin } from '../adapters/jira.js';
 import { retryDead } from '../store/jobs.js';
@@ -99,6 +99,7 @@ ui('unreadable-commitments', async (d, who) => listUnreadable(d, who));
 ui('release-source', async (d, who, i) => releaseSource(d, who, { cid: String(i.cid ?? ''), confirm: i.confirm === true }));
 // Receipts and "Apply to Jira" (synchronous, as the clicking user: A5).
 ui('receipt', async (d, who, i) => getReceipt(d, who, String(i.receiptId ?? '')));
+ui('scope-receipts', async (d, who, i) => scopeReceipts(d, who, String(i.scopeId ?? '')));
 ui('apply-to-jira', async (d, who, i) => applyToJira(d, who, { receiptId: String(i.receiptId ?? '') }));
 ui('approval-view', async (d, who, i) => approvalView(d, who, String(i.proposalId ?? '')));
 ui('withdraw', async (d, who, i) => withdraw(d, who, String(i.proposalId ?? '')));
