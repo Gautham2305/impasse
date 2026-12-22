@@ -29,7 +29,7 @@ import { versionKey } from '../domain/ids.js';
 import { recoveryChecks, negotiationChecks } from './harness-recovery.js';
 import { liveCommentCheck } from '../services/notify.js';
 import { capacityTiming } from './harness-capacity.js';
-import { searchDiagnosis, siteProjects, l13Journey, l16Prepare, l16Verify, l16LockProbe, l16VerifyRefused, unfamiliarData, l5Race, l7Writeback, l11Fallback, s7Prepare, atlasPrepare } from './harness-live.js';
+import { searchDiagnosis, siteProjects, deptChange, l13Journey, l16Prepare, l16Verify, l16LockProbe, l16VerifyRefused, unfamiliarData, l5Race, l7Writeback, l11Fallback, s7Prepare, atlasPrepare } from './harness-live.js';
 import { overlapChecks, performanceChecks } from './harness-scenarios.js';
 import { inventory } from './harness-inventory.js';
 import { refreshSources } from '../services/fingerprint.js';
@@ -351,6 +351,7 @@ export async function devHarnessWork(/** @type {any} */ event, /** @type {any} *
     const { steps, ...summary } = r;
     out({ check: 'live_atlas', run, stepsRun: steps.length, ...summary });
   }
+  if (which === 'dchg') out({ check: 'live_dept_change', run, ...(await deptChange(createForgeStore({}), { take: String(event?.body?.ns ?? ''), days: Number(event?.body?.days), push: async (/** @type {string} */ key, delay = 0) => { await new Queue({ key: 'impasse-work' }).push({ body: { key }, ...(delay > 0 ? { delayInSeconds: Math.min(delay, 900) } : {}) }); } })) });
   if (which === 'proj') out({ check: 'live_projects', run, projects: await siteProjects() });
   if (which === 's7p') {
     const r = await s7Prepare(createForgeStore({}), run, { projectKey: TEST_PROJECT, restrictedKey: 'LEGAL-1', ...(event?.body?.ns === 'legal' ? { spaceName: 'Legal Restricted' } : {}) });
@@ -406,7 +407,7 @@ export async function devHarness(request) {
   if (which === 'all' || which === 's9') await s9(run);
   // Long steps run on a consumer (300 s); web-trigger functions keep the 25 s default.
   const issue = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(q('issue')) ? q('issue') : '';
-  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12', 's7p', 'head', 'proj', 'l16w', 'capt', 'ufam'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns') } });
+  if (['disc', 'inv', 'l1', 'l1x-prep', 'rec', 'neg', 'ntf', 'srch', 'l13', 'l2', 'l5', 'l7', 'l11', 'l12', 's7p', 'head', 'proj', 'dchg', 'l16w', 'capt', 'ufam'].includes(which)) await new Queue({ key: 'impasse-harness' }).push({ body: { which, run, issue, ns: q('ns'), days: q('days') } });
   if (which === 'l16v' || which === 'l16r') {
     const proposalId = /^prop:[0-9A-Z]{26}$/.test(q('prop')) ? q('prop') : '';
     const expected = /^\d{4}-\d{2}-\d{2}$/.test(q('expected')) ? q('expected') : '';

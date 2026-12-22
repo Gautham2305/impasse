@@ -109,6 +109,8 @@ Expect integrity **VALID** and math **PROVEN**.
 
 ## 4. Competing agents (after scene 6)
 
+The exact recording sequence, with prompts and expected answers, is in [docs/MCP-DEMO.md](docs/MCP-DEMO.md).
+
 Two agents each make a sensible promise about the guides. Each works alone; both together don't.
 
 - Client 1: Claude Code signed in as A (server `impasse` in `.mcp.json`).
@@ -158,7 +160,7 @@ Do this last: it breaks the agreement on purpose.
 | Surface | Steps | Expect |
 |---|---|---|
 | Issue panel | Open PLAT-33551 → the Impasse **Commitments** button (it may be under Apps or "…") | Its commitments, tagged Fixed or Negotiable |
-| Confluence macro | Any page you can edit → **Edit** → `/Impasse` → **Impasse commitment** | A commitment in plain words. Discard the edit afterwards |
+| Confluence macro | Any page you can edit → **Edit** → **+** → **View more** → search "Impasse" → **Impasse commitment** (the quick `/` search did not find it) | A commitment in plain words. Discard the edit afterwards |
 
 ## 8. Repeat or reset
 

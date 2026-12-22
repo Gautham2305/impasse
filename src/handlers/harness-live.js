@@ -33,7 +33,7 @@ import { readHead } from '../store/ledger.js';
 import { createMemoryStore } from '../store/memory.js';
 import { applyToJira, LEASE_MS } from '../services/writeback.js';
 import { outboxKey, writeBackStatus } from '../services/outbox.js';
-import { sweep, runJob } from '../services/worker.js';
+import { sweep, runJob, onSourceHint } from '../services/worker.js';
 
 /** Projects the app can see (read only). */
 export const siteProjects = () => asAppProjects();
@@ -1016,4 +1016,19 @@ export async function atlasPrepare(store, o) {
     if (!(/** @type {any} */ (e)?.l13)) steps.push({ step: 'exception', ok: false, error: String(/** @type {any} */ (e)?.code ?? '') + ' ' + String(/** @type {any} */ (e)?.message ?? e).slice(0, 300) });
     return summary(false);
   }
+}
+
+/**
+ * A source change on the cross-department take only: Engineering's estimate in Jira, then the
+ * same hint a Jira event gives (the app's own edits raise no event: ignoreSelf). From there the
+ * normal queue, worker and revalidation run. Refuses any take that is not cross-department.
+ * @param {any} store @param {{take:string, days:number, push:any, site?:any}} o
+ */
+export async function deptChange(store, o) {
+  const site = o.site ?? liveSite();
+  const rec = await store.get('settings', `fixture:atlas2:${o.take}`);
+  if (!rec?.salesPageId || !(o.days >= 1 && o.days <= 60)) return { ok: false, error: 'NOT_A_CROSS_DEPARTMENT_TAKE' };
+  const status = await site.editIssue(rec.issues.eng.key, { timetracking: { originalEstimate: `${o.days * 8}h` } });
+  const hint = status === 204 ? await onSourceHint({ store, now: () => Date.now(), log: () => {} }, { anchor: `i:${rec.issues.eng.id}`, version: Date.now() }, o.push) : null;
+  return { ok: status === 204 && !!hint && !('ignored' in hint), key: rec.issues.eng.key, days: o.days, status };
 }

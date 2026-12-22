@@ -436,8 +436,10 @@ Commits `c5a30c1`, `608492f`, `1de7c54`, `a68d56d`, `2058648`, `1075339`. Each r
 | Source change → stale → broken → second agreement | `live_l13`, 31/31 steps, on 4.30.0 and again on 4.31.0: estimate 12→14 days, receipt stale, then broken with a new proof, then a chained second receipt | Live, by the harness |
 | Permission isolation | **PASS on 4.31.0**, 14/14 checks as account B through a second MCP client: S7 and L17 (10), L3 (4), with positive controls. A hidden issue and another person's receipt read exactly like missing ones | Live; `evidence/live-b-s7-2026-12-22.jsonl`, `evidence/live-b-l3-2026-12-22.jsonl` |
 | L16 permission loss | **Not run.** Safe procedure in [L16-PERMISSION-LOSS.md](L16-PERMISSION-LOSS.md). The fixture is intact: receipt valid and unapplied, 09EG-98FP untouched | Local only |
-| Rovo agent | **Not run** on this version | – |
-| Issue panel, macro, admin page inside Atlassian | **Not checked** on this version | – |
+| Rovo agent | **PASS on 4.32.0**, reported by the developer. Conflict: 5 days short, earliest Feb 6, dependency chain, verified alternatives, caller-visible note. PLAT-33547 by Feb 10: holds, with the forecast and nothing-recorded notes | Live, Rovo chat |
+| Issue panel | **PASS on 4.32.0**, reported by the developer: commitments, Fixed/Negotiable tags, 5-day conflict | Live |
+| Confluence macro | **PASS on 4.32.0**, reported by the developer: inserted from the full macro browser, configuration message shown, nothing published. **The quick `/` search did not find it.** Configured and published rendering not checked | Live |
+| Admin page | **Not checked** on this version | – |
 | Installation | One installation, Jira and Confluence, up to date | Live, `forge install list` |
 | Production manifest | Built in memory: no harness, no web trigger, no external hosts, and only `read:jira-work`, `write:jira-work`, `read:page:confluence`, `read:confluence-content.summary`, `storage:app` | Local. **No production deploy or fresh install was done** |
 
@@ -452,6 +454,31 @@ After the 4.32.0 control change (UI only): 314 tests pass, 0 fail; typecheck, UI
 | `forge lint` (in the deploy) | No issues |
 | Development deploy | **4.31.0**, eligible for Runs on Atlassian, no scope change |
 | Agreements list | Local mock preview: shown, opens the receipt, no console errors. Not yet seen inside Jira |
+
+### Cross-department workflow (2026-12-22, from 17:09 IST, development)
+
+New fictional items in four existing Jira projects that belong to different departments, plus two new Confluence policies. Nothing existing was changed. Two real accounts stand in for the departments; there are **not** four independent people.
+
+| Department | Project | Item | Held by |
+|---|---|---|---|
+| Engineering | Platform Development | PLAT-33578 (12 days from Jan 8), PLAT-33579 guides (5 days, due Jan 28) | A, B |
+| Legal | Legal Team | LEO-56, legal review policy (page 8421381: 10 days) | A |
+| Marketing | Marketing Content | MC-62 (7 days) | B |
+| Sales | Sales | SALES-31, Meridian Bank go-live, promised Feb 1; handover policy (page 8290313: 2 days) | A |
+
+| Step | Result | How |
+|---|---|---|
+| Create items, links across projects, policies, assignments | PASS, 35/35 steps | Harness, as the app |
+| Discover and analyse | PASS: 5 items, 17 commitments, 2 rules needing confirmation, nothing unread (`scope:01MAERS7RSF2FY3Y42JJZGXS8R`) | Real services. The app confirmed the rules and set the flexibility before handing the items to A and B |
+| Impossible customer date | PASS: 5 days short, earliest Feb 6. The proof runs PLAT → LEO → MC → SALES and includes the Legal policy | MCP, account A |
+| Ways out and simulation | PASS: Feb 6 verified; Legal alone 2 short; overlap alone 1 short; combined holds | MCP and real services |
+| Proposal and account A's approval | PASS: `prop:623faee878a0064eaf7cfc561c` | MCP, account A |
+
+<!-- dept-b -->
+
+### Branding
+
+The Rovo agent and the Confluence macro now declare the same `mark.svg` as the issue panel (both icons are documented as supported). The file embeds the approved mark unchanged; the source image is byte-identical to the approved original. Lint is clean and the file is in the production package. **How it looks in Rovo and in the macro browser has not been seen yet.**
 
 ### Production readiness (nothing deployed)
 

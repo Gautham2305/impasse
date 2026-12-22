@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryStore } from '../src/store/memory.js';
-import { atlasPrepare } from '../src/handlers/harness-live.js';
+import { atlasPrepare, deptChange } from '../src/handlers/harness-live.js';
 import { readHead } from '../src/store/ledger.js';
 import { fakeSite } from './l13-harness.test.js';
 
@@ -90,5 +90,12 @@ test('across departments: each item is in its own project, two policies, same pr
   assert.deepEqual(seen.map(([p]) => p), ['ENGX', 'LEGX', 'MKTX', 'SALX', 'ENGX']);
   assert.ok(seen.every(([, s]) => s.startsWith('Orion 3.1: ')));
   assert.deepEqual(made, { issues: 5, pages: 2 });
+  const hints = [];
+  const chg = await deptChange(store, { take: 'dept', days: 14, site, push: async (k) => { hints.push(k); } });
+  assert.equal(chg.ok, true, JSON.stringify(chg));
+  assert.ok(hints.length > 0, 'the change reaches the work queue');
+  const plain = createMemoryStore();
+  await atlasPrepare(plain, opts(demoSite().site, 'ready', 'b'));
+  assert.equal((await deptChange(plain, { take: 'b', days: 14, site, push: async () => {} })).ok, false, 'demo takes are refused');
   assert.equal((await atlasPrepare(createMemoryStore(), { ...opts(demoSite().site, 'ready', 'dept'), projects: { ...projects, mkt: 'ENGX' } })).ok, false, 'four departments need four projects');
 });
