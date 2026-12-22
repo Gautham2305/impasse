@@ -2,7 +2,7 @@
 
 Last updated: 22 December 2026
 
-Impasse is an app for Jira and Confluence Cloud, published by Gautham Sangaraju. Privacy contact: [CONTACT EMAIL].
+Impasse is an app for Jira and Confluence Cloud, published by Gautham Sangaraju. Privacy contact: gauthamsangaraju@gmail.com.
 
 **What Impasse reads.** With the permissions a site administrator approves, Impasse reads the Jira issues and Confluence pages a user chooses to analyse: titles, dates, estimates, status, links between issues, projects, assignees or reporters, and page text.
 

@@ -2,7 +2,7 @@
 
 Last updated: 22 December 2026
 
-Impasse is an app for Jira and Confluence Cloud, published by Gautham Sangaraju ("we"). Contact: [CONTACT EMAIL]. By installing or using Impasse you accept these terms. If you install it for an organization, you confirm that you may accept them on its behalf. Atlassian's own terms also apply to your use of Atlassian products.
+Impasse is an app for Jira and Confluence Cloud, published by Gautham Sangaraju ("we"). Contact: gauthamsangaraju@gmail.com. By installing or using Impasse you accept these terms. If you install it for an organization, you confirm that you may accept them on its behalf. Atlassian's own terms also apply to your use of Atlassian products.
 
 **What Impasse does.** It reads commitments from the Jira issues and Confluence pages a user selects, checks by calculation whether they can all hold, and records proposals, approvals and signed receipts. "Holds" means the recorded commitments are mutually possible. It is not a forecast or a guarantee that work will be finished on time.
 
