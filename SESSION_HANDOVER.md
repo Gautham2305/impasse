@@ -17,7 +17,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 1. Done 2026-12-22: two-account approval, receipt `rcpt:01MAEEQDKQB67SE5ZT03F9GEVE` valid. Two-client competing promises and isolation (S7, L17, L3) also passed on 4.31.0.
 2. Scenes 2 to 5 passed inside Jira on 4.31.0 (developer); the filming analysis `scope:01MAEGQVFF2XR9C0CAW9AFTXW0` is ready and has no proposal yet. Development is now 4.32.0 (clearer simulation controls). Rovo, the issue panel and macro insertion passed too (developer). Still to do: scene 6 while filming.
 3. L16: docs/L16-PERMISSION-LOSS.md. Never approve 09EG-98FP.
-4. Production deploy, fresh install and distribution link: [docs/RELEASE.md](docs/RELEASE.md) (replaces the steps in 0e). **Don't submit to Marketplace before judging: it disables the installation link.** The link is in docs/JUDGE_GUIDE.md §1 and a fresh install through it passed. Still open: external MCP on that install.
+4. Production deploy, fresh install and distribution link: [docs/RELEASE.md](docs/RELEASE.md) (replaces the steps in 0e). **Don't submit to Marketplace before judging: it disables the installation link.** The link is in docs/JUDGE_GUIDE.md §1 and a fresh install through it passed. External MCP is on there and answered a separate test client.
 
 5. Cross-department run `scope:01MAERS7RSF2FY3Y42JJZGXS8R` (PLAT-33578, LEO-56, MC-62, SALES-31, PLAT-33579): passed end to end on 4.34.0 with both accounts (receipts, competing promises, source change). PLAT-33578 is left at 14 days, so this analysis is impossible by 2 days on purpose.
 6. MCP recording: [docs/MCP-DEMO.md](docs/MCP-DEMO.md). The logo on the Rovo agent and macro is deployed to development but not yet seen by anyone.
