@@ -1,6 +1,6 @@
 # Marketplace readiness
 
-Checked 2026-12-22 against Atlassian's public documentation and production 2.1.0. Nothing here has been submitted.
+Checked 2026-12-22 against Atlassian's public documentation and production 3.0.0. Nothing here has been submitted.
 
 ## Two apps are required
 
@@ -10,7 +10,7 @@ Checked 2026-12-22 against Atlassian's public documentation and production 2.1.0
 
 ## Done
 
-- [x] Forge app, production 2.1.0, eligible for Runs on Atlassian, no external data transfer
+- [x] Forge app, production 3.0.0, eligible for Runs on Atlassian, no external data transfer
 - [x] Jira required, Confluence optional, declared in the manifest
 - [x] Five permissions, each used; `app.rovo` metadata present (required for `rovo:mcp` apps from 5 January 2027)
 - [x] Display names not stored; stored data removed by Atlassian after uninstall
@@ -18,7 +18,7 @@ Checked 2026-12-22 against Atlassian's public documentation and production 2.1.0
 
 ## Needed by both editions
 
-- [ ] Personal data reporting and closed-account handling, because the form's answer is "Yes": built and checked on development 5.x, **not in production 2.1.0 yet**
+- [x] Personal data reporting and closed-account handling, because the form's answer is "Yes": in production 3.0.0, checked live on development 5.x
 - [ ] Contact email in the privacy policy and terms, and both published at public URLs
 - [ ] Fresh production install test
 

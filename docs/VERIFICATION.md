@@ -492,6 +492,7 @@ The Rovo agent and the Confluence macro now declare the same `mark.svg` as the i
 |---|---|
 | `forge deploy -e production` from `.production/` (commit `bc45abd`) | Deployed as **2.0.0**, lint clean, eligible for Runs on Atlassian |
 | Redeployed from `0e2d0e6` | **2.1.0**, lint clean, eligible for Runs on Atlassian, same five permissions |
+| Redeployed from `afdd479` (about 19:25 IST) | **3.0.0**, eligible for Runs on Atlassian. Lint asked only for the major-version approval that a new permission needs. Permissions: the same five plus `report:personal-data` |
 | Production variables | None |
 | Existing production installations | None (`forge install list` shows only the development one) |
 | Fresh install, distribution link, any use of the production version | **Not run** |
@@ -500,7 +501,7 @@ The Rovo agent and the Confluence macro now declare the same `mark.svg` as the i
 
 **Defect found and fixed.** Version 2.0.0 saved Jira display names of commitment owners. Production had no installations, so no production data was affected. People are now stored as account IDs only; a name saved by an earlier development version is dropped when its record is next saved. Tests: `test/privacy.test.js`. Live on development 4.36.0: L13 31/31 (PLAT-33580 to 33583, page 8519681), and the filming analysis is unchanged at 5 days short.
 
-**Is reporting required for account IDs alone?** Not settled in Atlassian's formal guide. Atlassian staff have said on the developer forum that an account ID alone is not personal data ([summary of those statements](https://community.developer.atlassian.com/t/does-a-bare-accountid-require-personal-data-reporting-and-must-accountid-references-be-erased-after-account-closure/102147)). Because the form's answer stays "Yes", reporting was built afterwards: see "Personal data reporting" below. Production 2.1.0 does not have it. Uninstalling removes stored data under Atlassian's 28-day schedule.
+**Is reporting required for account IDs alone?** Not settled in Atlassian's formal guide. Atlassian staff have said on the developer forum that an account ID alone is not personal data ([summary of those statements](https://community.developer.atlassian.com/t/does-a-bare-accountid-require-personal-data-reporting-and-must-accountid-references-be-erased-after-account-closure/102147)). Because the form's answer stays "Yes", reporting was built afterwards: see "Personal data reporting" below. It is in production since 3.0.0. Uninstalling removes stored data under Atlassian's 28-day schedule.
 
 ### Production readiness (before the deployment)
 
@@ -526,7 +527,7 @@ Label `fictional-demo`. Atlas 2.0 takes: rehearsal PLAT-33544–33548, `a` PLAT-
 
 ### Personal data reporting (2026-12-22, commits `383dde9`, `8555269`)
 
-On development only; production 2.1.0 does not have it.
+Checked live on development; deployed to production as 3.0.0.
 
 | Check | Result | Evidence |
 |---|---|---|
@@ -536,4 +537,5 @@ On development only; production 2.1.0 does not have it.
 | The site's own ledger | 4 account IDs reported, 0 closed, so nothing was erased | Live |
 | Regression | L13 journey 31/31 (PLAT-33584 to 33587, page 8224779); filming scope still "Impossible by 5 days"; L16 receipt and rehearsal receipt Valid | Live |
 | Runs on Atlassian | Eligible | `forge deploy`, 5.0.0 |
-| Not verified | The hourly job starting the report by itself on the live site (covered by a local test). No hourly run was logged between the 5.0.0 upgrade and 13:48 UTC, and no error either; the last one seen was 11:45 UTC, on the version before. Check for `"event":"sweep"` and a `privacy:` job in the logs; the erased-receipt message seen in a browser | |
+| Hourly job starts the report by itself | Pass, 13:55 UTC: 4 reported, 2 refreshed, 0 closed, 0 records changed. The upgrade had moved the hourly schedule from about :45 to about :55 | Live, development 5.x |
+| Not verified | The erased-receipt message seen in a browser; any use of production 3.0.0 | |

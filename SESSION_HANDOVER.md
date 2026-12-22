@@ -9,7 +9,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 ## 0h. Final release validation (2026-12-22; read this first)
 
-**Code.** Commits `c5a30c1` to `1075339`, then docs. Development is on **5.x** with personal data reporting (`383dde9`, `8555269`; new scope `report:personal-data`, approved on the development site only). Local only: no remote, nothing pushed. **Production is 2.1.0 (from `0e2d0e6`), not installed anywhere yet.** It does not have personal data reporting; deploying it needs the developer's yes. Details, evidence and fixtures: VERIFICATION.md, "Final release validation". Demo script: [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
+**Code.** Commits `c5a30c1` to `1075339`, then docs. Development is on **5.x** with personal data reporting (`383dde9`, `8555269`; new scope `report:personal-data`, approved on the development site). Local only: no remote, nothing pushed. **Production is 3.0.0 (from `afdd479`, with personal data reporting), not installed anywhere yet.** Details, evidence and fixtures: VERIFICATION.md, "Final release validation". Demo script: [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
 
 **Done.** Eight defects fixed (pickers, simulation table, date basis, four cases of one analysis colouring another's answers, receipts that could not be reopened). Atlas 2.0 fixtures on real Jira and Confluence data (`scripts/run-atlas.ps1 -Take <name> -Mode sources|ready`; idempotent). Lifecycle run live over MCP and the harness.
 
