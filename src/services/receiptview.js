@@ -8,7 +8,7 @@
 import { getMany } from '../store/many.js';
 import { anchorsOf } from '../authz/oracle.js';
 import { ImpasseError } from '../store/errors.js';
-import { receiptStatus, statusLine, contentHashOf, checkMath, RECEIPT_SCHEMA } from './receipts.js';
+import { receiptStatus, statusLine, contentHashOf, checkMath, restoreNulls, RECEIPT_SCHEMA } from './receipts.js';
 import { verifySignature, KEYRING_KEY } from './keyring.js';
 import { AUTHORITATIVE } from './view.js';
 import { writeBackStatus } from './outbox.js';
@@ -86,6 +86,7 @@ export async function verifyReceiptJson(deps, json) {
     throw new ImpasseError('INVALID_INPUT', 'That is not valid JSON.');
   }
   if (!r || typeof r !== 'object' || r.body?.schema !== RECEIPT_SCHEMA) throw new ImpasseError('INVALID_INPUT', 'That is not an Impasse receipt.');
+  if (contentHashOf(r.body) !== r.contentHash) r.body = restoreNulls(r.body);
   const hashOk = contentHashOf(r.body) === r.contentHash;
   const sig = hashOk ? await verifySignature(deps.store, r) : { ok: false };
   const integrity = hashOk && sig.ok ? 'VALID' : 'INVALID';

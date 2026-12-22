@@ -60,6 +60,23 @@ export function buildReceiptBody(p) {
   };
 }
 
+/**
+ * The text form of an MCP response drops empty (null) fields, so a receipt copied from it lacks
+ * some. Put back only the fields that may be null and are absent. The result must still match the
+ * signed hash exactly, so this can't make altered content pass.
+ * @param {any} body
+ */
+export function restoreNulls(body) {
+  const fill = (/** @type {any} */ o, /** @type {string[]} */ keys) => (o && typeof o === 'object' ? { ...Object.fromEntries(keys.map((k) => [k, null])), ...o } : o);
+  const each = (/** @type {any} */ list, /** @type {string[]} */ keys) => (Array.isArray(list) ? list.map((x) => fill(x, keys)) : list);
+  return {
+    ...fill(body, ['scopeId', 'proposalId', 'prevReceiptHash']),
+    acceptedBy: fill(body?.acceptedBy, ['declaredAgent']),
+    events: each(body?.events, ['task']),
+    commitments: each(body?.commitments, ['ownerId', 'fingerprint']),
+  };
+}
+
 /** @param {any} body */
 export const contentHashOf = (body) => sha256Hex(canonicalize(body));
 

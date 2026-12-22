@@ -113,13 +113,35 @@ export function checkMath(body) {
   return { math: problems.length ? 'FAILED' : 'PROVEN', problems };
 }
 
+/**
+ * The text form of an MCP response drops empty (null) fields, so a receipt copied from it lacks
+ * some. Put back only the fields that may be null and are absent. The result must still match the
+ * signed hash exactly, so this can't make altered content pass.
+ * @param {any} body
+ */
+export function restoreNulls(body) {
+  const fill = (/** @type {any} */ o, /** @type {string[]} */ keys) => (o && typeof o === 'object' ? { ...Object.fromEntries(keys.map((k) => [k, null])), ...o } : o);
+  const each = (/** @type {any} */ list, /** @type {string[]} */ keys) => (Array.isArray(list) ? list.map((x) => fill(x, keys)) : list);
+  return {
+    ...fill(body, ['scopeId', 'proposalId', 'prevReceiptHash']),
+    acceptedBy: fill(body?.acceptedBy, ['declaredAgent']),
+    events: each(body?.events, ['task']),
+    commitments: each(body?.commitments, ['ownerId', 'fingerprint']),
+  };
+}
+
 /** @param {any} r receipt export @param {string|null} pinned base64 SPKI DER */
 export function verifyReceipt(r, pinned = null) {
   const out = { receiptId: r?.body?.id ?? null, kid: r?.kid ?? null, integrity: 'INVALID', keyPinned: Boolean(pinned), keyFingerprint: /** @type {string|null} */ (null), math: 'FAILED', problems: /** @type {string[]} */ ([]) };
   if (!r?.body || r.body.schema !== 'impasse.receipt/1') return { ...out, problems: ['not an Impasse receipt'] };
   let hashOk = false;
   try {
-    hashOk = createHash('sha256').update(canonical(r.body), 'utf8').digest('hex') === r.contentHash;
+    const matches = (/** @type {any} */ body) => createHash('sha256').update(canonical(body), 'utf8').digest('hex') === r.contentHash;
+    hashOk = matches(r.body);
+    if (!hashOk && matches(restoreNulls(r.body))) {
+      r = { ...r, body: restoreNulls(r.body) };
+      hashOk = true;
+    }
   } catch (e) {
     out.problems.push(`body is not canonical JSON: ${/** @type {Error} */ (e).message}`);
   }

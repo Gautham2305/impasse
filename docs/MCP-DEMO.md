@@ -74,6 +74,10 @@ Expect **CONFLICTED, 1 day short**, with a proof naming both promises: guides ca
 
 > Verify receipt `<newest receipt id>` again.
 
-Expect **not valid**: stale, then broken once Impasse has re-checked it. Record this last; it breaks the agreement on purpose.
+Expect **not valid: Stale**, 1 source changed, 12 → 14. In the live run it was stale at the first check, under two minutes after the edit. Then:
+
+> Can the plan still hold?
+
+Expect **impossible by 2 days**, earliest 3 February. The receipt's own status becomes *Broken* at the next hourly sweep, so don't wait for that on camera. Record this scene last: it breaks the agreement on purpose.
 
 > Narration: "Neither agent was wrong. Without a shared ledger, both promises would have gone out."

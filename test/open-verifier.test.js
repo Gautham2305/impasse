@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { world } from './support.js';
 import { negotiationChecks } from '../src/handlers/harness-recovery.js';
-import { getReceipt } from '../src/services/receiptview.js';
+import { getReceipt, verifyReceiptJson } from '../src/services/receiptview.js';
 import { canonicalize } from '../src/domain/canonical.js';
 import { checkMath as internalMath } from '../src/services/receipts.js';
 import { verifyReceipt, canonical, checkMath } from '../tools/verify-receipt.mjs';
@@ -99,4 +99,29 @@ test('in-app verification trusts only the installation keyring, never a key carr
   const forged = { ...real, publicKey: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'), signature: sign(null, Buffer.from(real.contentHash, 'utf8'), privateKey).toString('base64') };
   assert.deepEqual(await verifySignature(w.store, forged), { ok: false, reason: 'BAD_SIGNATURE' }, 'the embedded key is ignored');
   assert.equal((await verifySignature(w.store, { ...forged, kid: 'k-unknown' })).reason, 'UNKNOWN_KEY');
+});
+
+test('a receipt copied from the text form of an MCP response (empty fields dropped) still verifies; altered copies do not', async () => {
+  const w = world();
+  await negotiationChecks((p) => w.deps(p));
+  const r = (await getReceipt(w.deps('sample-legal'), 'sample-legal', w.store.dump('receipt')[0].key)).export;
+  const strip = (v) => JSON.parse(JSON.stringify(v, (_, x) => (x === null ? undefined : x)));
+  const copy = strip(r);
+  assert.notEqual(canonical(copy.body), canonical(r.body), 'the copy really lacks fields');
+  assert.equal(verifyReceipt(copy, r.publicKey).integrity, 'VALID');
+  assert.equal((await verifyReceiptJson(w.deps('sample-legal'), JSON.stringify(copy))).integrity, 'VALID');
+  const altered = [
+    (b) => { b.commitments[0].rev += 1; },
+    (b) => { delete b.commitments[0].rev; },
+    (b) => { delete b.approvals; },
+    (b) => { b.acceptedBy.declaredAgent = 'someone else'; },
+    (b) => { b.prevReceiptHash = 'ab'; },
+    (b) => { delete b.commitments.find((c) => c.ownerId).ownerId; },
+  ];
+  for (const f of altered) {
+    const bad = structuredClone(copy);
+    f(bad.body);
+    assert.equal(verifyReceipt(bad, r.publicKey).integrity, 'INVALID', String(f));
+    assert.equal((await verifyReceiptJson(w.deps('sample-legal'), JSON.stringify(bad))).integrity, 'INVALID', String(f));
+  }
 });
