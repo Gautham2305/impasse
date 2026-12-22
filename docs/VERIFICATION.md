@@ -445,11 +445,18 @@ Commits `c5a30c1`, `608492f`, `1de7c54`, `a68d56d`, `2058648`, `1075339`. Each r
 
 | Check | Result |
 |---|---|
-| Test suite (six parallel parts) | 312 pass, 0 fail. Some tests are counted more than once because files import each other |
+| Test suite (six parallel parts) | 313 pass, 0 fail. Some tests are counted more than once because files import each other |
 | Typecheck, `static/app` build, secret scan | Clean; clean; passed (251 files) |
 | `forge lint` (in the deploy) | No issues |
 | Development deploy | **4.31.0**, eligible for Runs on Atlassian, no scope change |
 | Agreements list | Local mock preview: shown, opens the receipt, no console errors. Not yet seen inside Jira |
+
+### Production readiness (nothing deployed)
+
+- **Found:** `forge lint` refused the production manifest with 6 errors. It scans all of `src`, and the development fixture code calls Confluence endpoints whose scopes production does not request. A production deploy would have stopped there.
+- **Fixed:** `tools/prepare-production.mjs` builds `.production/` from committed code without the harness and fixture files. There, `forge lint -e production` reports no issues, the entry point loads with 15 exports and no harness, and a test checks that no remaining file needs the removed ones.
+- The production environment has no variables, so the harness switch is not set there.
+- Not verified: packaging and deploying that tree, and a fresh install.
 
 ### Live regression on 4.31.0 (harness, ~14:20 IST)
 

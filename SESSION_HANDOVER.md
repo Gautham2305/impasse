@@ -17,7 +17,7 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 1. Done 2026-12-22: two-account approval, receipt `rcpt:01MAEEQDKQB67SE5ZT03F9GEVE` valid. Next: account B approves the second MCP client (`node tools/mcp-second-client.mjs`) for the two-client and isolation re-runs.
 2. Edge, both accounts: DEMO_RUNBOOK.md scenes 2 to 6 on take `a`, then Rovo, the issue panel and the macro. This also validates the UI inside Atlassian.
 3. L16: docs/L16-PERMISSION-LOSS.md. Never approve 09EG-98FP.
-4. Production deploy, fresh install and distribution link: steps in 0e. Then put the link in docs/JUDGE_GUIDE.md §1.
+4. Production deploy, fresh install and distribution link: steps in 0e (corrected 2026-12-22). Then put the link in docs/JUDGE_GUIDE.md §1.
 
 ## 0g. UI/UX and branding sprint (2026-12-21/22, overnight)
 
@@ -81,13 +81,13 @@ Legend: **[V]** verified (measured live or by running the command), **[R]** repo
 
 **Still open (needs the developer)**
 1. **Production deploy and distribution link.** Not authorised. Steps when authorised:
-   - `node tools/gen-manifest.mjs --production`
-   - `forge lint`
-   - `forge deploy -e production --non-interactive`
+   - **Do not deploy production from the repository root:** lint refuses it (test code needs scopes production doesn't request).
+   - `npm --prefix static/app run build`, then, with everything committed, `node tools/prepare-production.mjs` (writes `.production/`, without test code; deploys nothing)
+   - in `.production/`: `forge lint -e production`, then `forge deploy -e production --non-interactive`
    - `forge variables list -e production` must show no `IMPASSE_DEV_HARNESS`
    - `forge install` on a clean site, then a fresh-install check
    - share the distribution link from the developer console
-   - restore the dev manifest with `node tools/gen-manifest.mjs --confluence-test-data` and commit only what is intended
+   - the repository keeps its development manifest; nothing to restore
 2. **Visual check inside Jira/Confluence** (light and dark), with `docs/MANUAL-UI-CHECK.md`. The agent can't sign in to Atlassian in its browser.
 3. **FSRT/OpenGrep scanners:** need approval for the two binary downloads and PowerShell 7.
 4. **L16** live (permission loss between approve and accept): needs a Jira permission change.
