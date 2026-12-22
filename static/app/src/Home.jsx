@@ -107,7 +107,7 @@ export default function Home({ go }) {
                     <span className="analysis-name">{a.name}</span>
                     <span className="analysis-meta">
                       {context(a) || 'Jira work items'}
-                      {a.createdAt ? `. Created ${shortDay(a.createdAt)}` : ''}
+                      {a.createdAt ? `. Created ${shortDay(a.createdAt)} (UTC)` : ''}
                       {a.yours ? '. Created by you' : ''}
                     </span>
                   </span>

@@ -4,7 +4,7 @@
  * what its creator can see. The result is recorded through source sync.
  */
 import { ulid } from '../domain/ids.js';
-import { mapIssues, mapMacros, mapReadings, asOfDate } from '../domain/sourcemap.js';
+import { mapIssues, mapMacros, mapReadings, asOfDay } from '../domain/sourcemap.js';
 import { ImpasseError, TxnConflictError } from '../store/errors.js';
 import { applyUpdates, SYNC_BATCH_MAX } from './sync.js';
 import { readHead, headRecord, headLoad } from '../store/ledger.js';
@@ -21,7 +21,7 @@ export const MAX_SCOPE_ISSUES = 200;
 export const PERSON_SHARE_PCT = 60;
 
 /**
- * @typedef {{name:string, jql:string, asOf?:boolean, pages?:{pageId:string, subjectKey?:string|null}[]}} ScopeDef
+ * @typedef {{name:string, jql:string, asOf?:boolean, timeZone?:string, pages?:{pageId:string, subjectKey?:string|null}[]}} ScopeDef
  * @typedef {{asUserSearch:(jql:string, extra:string[], max?:number)=>Promise<any[]>, asUserDateFields:()=>Promise<{id:string,name:string}[]>}} JiraPort
  * @typedef {{asUserReadPages:(ids:string[])=>Promise<any[]>}} ConfluencePort
  */
@@ -37,7 +37,7 @@ export function validateDef(def) {
   if (pages.length > MAX_PAGES) throw new ImpasseError('INVALID_INPUT', `A scope can include at most ${MAX_PAGES} pages.`);
   for (const p of pages) if (!/^\d{1,20}$/.test(String(p?.pageId ?? ''))) throw new ImpasseError('INVALID_INPUT', 'Page ids are numbers.');
   for (const p of pages) if (p?.subjectKey && !/^[A-Z][A-Z0-9_]{1,9}-\d{1,7}$/.test(String(p.subjectKey).toUpperCase())) throw new ImpasseError('INVALID_INPUT', 'Enter the issue as a key, such as KEY-12.');
-  return { name, jql, asOf: def.asOf !== false, pages: pages.map((/** @type {any} */ p) => ({ pageId: String(p.pageId), subjectKey: p.subjectKey ? String(p.subjectKey).toUpperCase() : null })) };
+  return { name, jql, asOf: def.asOf !== false, timeZone: typeof def.timeZone === 'string' ? def.timeZone.slice(0, 64) : undefined, pages: pages.map((/** @type {any} */ p) => ({ pageId: String(p.pageId), subjectKey: p.subjectKey ? String(p.subjectKey).toUpperCase() : null })) };
 }
 
 /**
@@ -52,8 +52,9 @@ export async function discoverPreview(deps, rawDef) {
   const truncated = found.length > MAX_SCOPE_ISSUES;
   const issues = found.slice(0, MAX_SCOPE_ISSUES);
   // "Not started / not finished as of" facts unless the definition opts out (asOf: false).
-  const asOf = def.asOf === false ? null : asOfDate((deps.now ?? Date.now)());
-  const mapped = mapIssues(issues, { startFieldId, asOf });
+  const day = def.asOf === false ? null : asOfDay((deps.now ?? Date.now)(), def.timeZone);
+  const asOf = day?.date ?? null;
+  const mapped = mapIssues(issues, { startFieldId, asOf, asOfBasis: day?.basis ?? null });
   const pages = def.pages.length ? await deps.confluence.asUserReadPages(def.pages.map((p) => p.pageId)) : [];
   const updates = mapped.updates.filter((u) => !u.absent);
   const invalid = [...mapped.invalid];
@@ -84,6 +85,7 @@ export async function discoverPreview(deps, rawDef) {
       couldNotRead: invalid.length,
       notDoneAsOf: updates.filter((u) => u.cid.startsWith('n:')).length,
       asOf,
+      asOfBasis: day?.basis ?? null,
       truncated,
       maxIssues: MAX_SCOPE_ISSUES,
       ...(capacity ? { capacityUsedPct: capacity.usedPct, capacityAfterPct: capacity.afterPct, fits: capacity.fits } : {}),
@@ -120,7 +122,7 @@ export async function createScope(deps, principal, rawDef) {
     rev: 1,
     ownerId: principal,
     name: preview.def.name,
-    definition: { jql: preview.def.jql, pages: preview.def.pages, projects: preview.projects, startFieldId: preview.startFieldId },
+    definition: { jql: preview.def.jql, pages: preview.def.pages, projects: preview.projects, startFieldId: preview.startFieldId, asOf: preview.counts.asOf ? { date: preview.counts.asOf, basis: preview.counts.asOfBasis } : null },
     members: preview.updates.map((u) => u.cid).sort(),
     attention: preview.attention.slice(0, 50),
     invalid: preview.invalid.slice(0, 50),

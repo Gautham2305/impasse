@@ -218,6 +218,20 @@ export async function asUserFindProjects(query) {
   return (body.values ?? []).map((/** @type {any} */ p) => ({ key: String(p.key ?? ''), name: String(p.name ?? '') }));
 }
 
+/**
+ * One issue by its exact key, read directly as the user; null when it does not exist or
+ * the user can't open it. The suggestion endpoint below answers from a search index and
+ * the user's history, so it can miss an issue that is plainly there.
+ * @param {string} key
+ */
+export async function asUserIssueByKey(key) {
+  if (!/^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/.test(key)) return null;
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=summary`, { headers: { Accept: 'application/json' } });
+  if (res.status === 404 || res.status === 403) return null;
+  const body = await json(res, 'ISSUE');
+  return body?.key ? { key: String(body.key), summary: String(body.fields?.summary ?? '') } : null;
+}
+
 /** Issue picker suggestions (Jira applies the user's permissions). @param {string} query */
 export async function asUserFindIssues(query) {
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/picker?query=${query}&showSubTasks=true&showSubTaskParent=true`, { headers: { Accept: 'application/json' } });

@@ -111,6 +111,9 @@ export function valueText(kind, value) {
   }
 }
 
+/** What a commitment's value limits, as a short prefix to the value. */
+export const KIND_TEXT = { DEADLINE: 'Finish by', RELEASE: 'Not before', DURATION: 'Takes at least', PRECEDENCE: 'Follows', MAX_GAP: 'Gap' };
+
 /** The verb for moving a lever by `d` days, by commitment kind. */
 export function leverVerb(kind, value) {
   switch (kind) {

@@ -34,9 +34,43 @@ export function fieldFingerprint(cid, value) {
  */
 export const asOfDate = (nowMs) => new Date(nowMs - 12 * 3600_000).toISOString().slice(0, 10);
 
+/** The longest work item title kept in a label; longer ones end at a word, with an ellipsis. */
+const TITLE_MAX = 120;
+/** @param {unknown} summary */
+function shortTitle(summary) {
+  const s = String(summary ?? '').replace(/\s+/g, ' ').trim();
+  if (s.length <= TITLE_MAX) return s;
+  const cut = s.slice(0, TITLE_MAX - 1);
+  const word = cut.lastIndexOf(' ');
+  return `${(word > TITLE_MAX / 2 ? cut.slice(0, word) : cut).trimEnd()}…`;
+}
+
+/**
+ * Which calendar day "today" is for a status fact, and by whose calendar. Dates in
+ * Impasse carry no time zone, so the day must be the one the person recording the fact
+ * is living in: a UTC day can already be tomorrow for them (which would overstate the
+ * earliest start) or still yesterday. The clock is always the server's; only the zone
+ * comes from the user. Without a usable zone it falls back to `asOfDate`, the day
+ * already reached everywhere, and says so.
+ * @param {number} nowMs @param {unknown} [timeZone] IANA name, e.g. Asia/Kolkata
+ * @returns {{date:string, basis:string}} basis: the UTC offset that day was read in
+ */
+export function asOfDay(nowMs, timeZone) {
+  if (typeof timeZone === 'string' && /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/.test(timeZone)) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone, calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit', timeZoneName: 'longOffset' }).formatToParts(nowMs);
+      const get = (/** @type {string} */ t) => parts.find((p) => p.type === t)?.value ?? '';
+      const date = `${get('year')}-${get('month')}-${get('day')}`;
+      const basis = get('timeZoneName').replace(/^GMT/, 'UTC').replace(/\+00:00$/, '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^UTC([+-]\d{2}:\d{2})?$/.test(basis)) return { date, basis };
+    } catch { /* not a zone this runtime knows */ }
+  }
+  return { date: asOfDate(nowMs), basis: 'UTC-12:00, the earliest date worldwide' };
+}
+
 /**
  * @param {any[]} issues   Jira search results
- * @param {{startFieldId?: string|null, asOf?: string|null}} [opts]
+ * @param {{startFieldId?: string|null, asOf?: string|null, asOfBasis?: string|null}} [opts]
  *   asOf (YYYY-MM-DD): record, for each issue Jira shows as not started or in progress,
  *   the durable fact that it had not started (finished) by that date. Only discovery
  *   passes it; the facts never change afterwards, so they cause no daily churn.
@@ -63,7 +97,7 @@ export function mapIssues(issues, opts = {}) {
     const id = String(i.id);
     const f = i.fields ?? {};
     keyToId.set(i.key, id);
-    const label = `${i.key} ${String(f.summary ?? '').slice(0, 60)}`.trim();
+    const label = `${i.key} ${shortTitle(f.summary)}`.trim();
     const lane = String(f.project?.name ?? f.project?.key ?? '');
     events.push({ id: `e:${id}:s`, kind: 'start', task: id, lane, label: `${label} starts` }, { id: `e:${id}:f`, kind: 'finish', task: id, lane, label });
     const owner = f.assignee?.accountId ?? f.reporter?.accountId ?? null;
@@ -103,7 +137,7 @@ export function mapIssues(issues, opts = {}) {
     if (opts.asOf && (category === 'new' || category === 'indeterminate')) {
       const started = category === 'indeterminate';
       const cid = `n:${id}:${opts.asOf}`;
-      const label = `${i.key} · ${started ? 'not finished' : 'not started'} in Jira as of ${opts.asOf}`;
+      const label = `${i.key} · ${started ? 'not finished' : 'not started'} in Jira as of ${opts.asOf}${opts.asOfBasis ? ` (${opts.asOfBasis})` : ''}`;
       updates.push({
         cid,
         commitment: { id: cid, kind: 'RELEASE', subject: { event: `e:${id}:${started ? 'f' : 's'}` }, value: opts.asOf, strength: 'HARD', status: 'CONFIRMED', owner: ownerObj, src: `i:${id}`, source: { type: 'jira-status', ref: i.key, label, status: String(f.status?.name ?? '') } },

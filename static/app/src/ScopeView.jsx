@@ -1,8 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useEffect } from 'react';
 import { call } from './api.js';
-import { compileModel, solve, leversOf, describeCommitment, relaxedValue } from './solve.js';
-import { verdictSummary, chainOf, valueText, leverVerb, relaxOf, sameRelax, days, parseDate } from './model.js';
+import { compileModel, solve, leversOf, describeCommitment, relaxedValue, commitmentRows } from './solve.js';
+import { verdictSummary, chainOf, valueText, leverVerb, relaxOf, sameRelax, days, parseDate, KIND_TEXT } from './model.js';
 import { Banner, Icon, Lozenge, Skeleton, TopBar, useDelayed } from './ui.jsx';
 import OwnerPanel from './Owner.jsx';
 import Canvas from './Canvas.jsx';
@@ -24,7 +24,7 @@ function Figures({ s }) {
   );
 }
 
-function Verdict({ base, live, baseCanvas, liveCanvas, sample, chain }) {
+function Verdict({ base, live, baseCanvas, liveCanvas, sample, chain, onBack }) {
   const b = verdictSummary(base);
   const s = live ? verdictSummary(live) : b;
   let title = s.title;
@@ -48,7 +48,7 @@ function Verdict({ base, live, baseCanvas, liveCanvas, sample, chain }) {
         {live && <Lozenge tone="discovery"><Icon name="flask" /> Simulation</Lozenge>}
         {sample && <Lozenge>Sample data</Lozenge>}
       </div>
-      <h1 id="verdict-title" className="verdict-title" key={title}>{title}</h1>
+      <h1 id="verdict-title" className="verdict-title" key={title} tabIndex={-1}>{title}</h1>
       <p className="verdict-sentence">{sentence}</p>
       {!live && chain.length > 1 && s.state === 'conflict' && (
         <p className="verdict-chain">The conflict runs through <span className="chain">{chain.map((c, i) => <React.Fragment key={c}>{i > 0 && <span className="chain-sep" aria-hidden="true"> → </span>}<span>{c}</span></React.Fragment>)}</span>.</p>
@@ -61,6 +61,7 @@ function Verdict({ base, live, baseCanvas, liveCanvas, sample, chain }) {
           {change !== null && change < 0 && ` ${days(-change)} later.`}
         </p>
       )}
+      {live && onBack && <div className="actions start tight"><button type="button" className="btn subtle-btn" onClick={onBack}>Back to the changes</button></div>}
       {s.notes.map((n) => <p key={n} className="verdict-note"><Icon name="info" /> {n}</p>)}
       {s.tone === 'success' && <p className="verdict-note">Mathematically feasible means the dates can all hold together. It is not a forecast that the work will be delivered on time.</p>}
     </section>
@@ -69,26 +70,37 @@ function Verdict({ base, live, baseCanvas, liveCanvas, sample, chain }) {
 
 /* ---------- proof ---------- */
 
-function Proof({ v, proof, chain, active, onActive, info }) {
+/**
+ * The recorded conflict's steps. When a simulation resolves it, the steps stay in place
+ * (`resolvedBy`) with the simulated values marked, so the page keeps its shape.
+ */
+function Proof({ v, proof, active, onActive, info, resolvedBy = null }) {
   const s = verdictSummary(v);
+  const simValue = (cid) => {
+    const d = resolvedBy?.[cid];
+    const c = d ? info.get(cid) : null;
+    return c ? valueText(c.kind, relaxedValue(c.raw, d)) : null;
+  };
   return (
-    <section className="block" aria-labelledby="proof-title">
-      <h2 id="proof-title">Why it can’t hold</h2>
-      <p className="block-intro">
+    <section className={`block${resolvedBy ? ' resolved' : ''}`} aria-labelledby="proof-title">
+      <h2 id="proof-title">{resolvedBy ? 'The conflict this simulation resolves' : 'Why it can’t hold'}</h2>
+      {resolvedBy ? <p className="block-intro">These are the recorded commitments and dates, before the simulation. With the marked changes, every step can hold.</p> : <p className="block-intro">
         {s.state === 'conflict'
           ? <>Follow the steps in order. Each one is a commitment you can view; together they push {s.label} to {s.earliest}, {days(s.short)} past the promise.</>
           : <>Follow the steps in order. Each one is a commitment you can view; together they ask for {days(proof.deficitDays)} more than the calendar allows.</>}
         {' '}It is a minimal set: drop any one commitment and the rest can hold. It is not necessarily the smallest such set.
-      </p>
+      </p>}
       <ol className="proof">
         {proof.lines.map((l, i) => {
           const c = l.commitmentId ? info.get(l.commitmentId) : null;
+          const sim = l.commitmentId ? simValue(l.commitmentId) : null;
           return (
             <li key={i} className={`${active === i + 1 ? 'on' : ''}${l.closing ? ' closing' : ''}`}
               onMouseEnter={() => onActive(i + 1)} onMouseLeave={() => onActive(null)}>
               <span className="num" aria-hidden="true">{i + 1}</span>
               <div className="proof-text">
                 <span>{l.text}</span>
+                {sim && <span className="sim-value"><Lozenge tone="discovery"><Icon name="flask" /> Simulated</Lozenge> <strong>{sim}</strong> <span className="subtle">instead of {valueText(c.kind, c.raw.value)}</span></span>}
                 <span className="proof-meta">
                   {c?.source && <span>{c.source}</span>}
                   {c?.team && <span>Owner: {c.team}</span>}
@@ -141,7 +153,22 @@ function outcomeOf(r) {
   return { tone: 'warning', text: 'Doesn’t resolve the conflict' };
 }
 
-function Solutions({ options, g, info, relax, onSimulate }) {
+/** Where a running simulation stands, next to the control that started it. */
+function SimResult({ live, onVerdict, onReset }) {
+  const s = verdictSummary(live);
+  const out = outcomeOf(live);
+  return (
+    <div className="sim-result">
+      <p><Lozenge tone={out.tone}><Icon name={out.tone === 'success' ? 'check' : 'warn'} /> {s.status}</Lozenge> {s.earliest ? <>Earliest feasible <strong>{s.earliest}</strong></> : s.title}{s.state === 'conflict' ? `, still ${days(s.short)} short` : ''}</p>
+      <div className="actions start tight">
+        <button type="button" className="btn selected" onClick={onVerdict}>See updated verdict</button>
+        <button type="button" className="btn subtle-btn" onClick={onReset}>Reset simulation</button>
+      </div>
+    </div>
+  );
+}
+
+function Solutions({ options, g, info, relax, live, onSimulate, onVerdict, onReset }) {
   const rows = useMemo(() => options.map((o) => {
     const r = relaxOf(o);
     return { o, r, result: r ? solve(g, r) : null };
@@ -162,6 +189,7 @@ function Solutions({ options, g, info, relax, onSimulate }) {
                   {o.type === 'SINGLE_LEVER' && 'Change one commitment'}
                   {o.type === 'COMBINED' && (o.feasible ? `Combine ${o.changes.length} changes` : 'Combine every declared change')}
                 </strong>
+                {on && live && <Lozenge tone="discovery"><Icon name="flask" /> Simulation active</Lozenge>}
                 {out && <Lozenge tone={out.tone}><Icon name={out.tone === 'success' ? 'check' : 'warn'} /> {out.text}</Lozenge>}
               </div>
               {r && Object.entries(r).map(([cid, d]) => <ChangeLine key={cid} cid={cid} d={d} info={info} />)}
@@ -170,7 +198,7 @@ function Solutions({ options, g, info, relax, onSimulate }) {
                 {o.type === 'SINGLE_LEVER' && (o.sufficient ? `Needs ${days(o.requiredDays)}, within the ${days(o.flex)} its owner declared negotiable.` : `The conflict needs ${days(o.requiredDays)} here, but its owner declared only ${days(o.flex)} negotiable. Shown at that limit.`)}
                 {o.type === 'COMBINED' && (o.feasible ? `${days(o.days)} negotiated in total. ${o.label}.` : 'Even every declared flexibility together isn’t enough. Move the promise, or ask owners for more flexibility.')}
               </p>
-              {r && <button type="button" className={`btn ${on ? 'selected' : 'subtle-btn'}`} aria-pressed={!!on} onClick={() => onSimulate(on ? {} : r)}>{on ? 'Simulating' : 'Simulate'}</button>}
+              {r && (on && live ? <SimResult live={live} onVerdict={onVerdict} onReset={onReset} /> : <button type="button" className="btn subtle-btn" onClick={() => onSimulate(r)}>Simulate</button>)}
             </li>
           );
         })}
@@ -214,23 +242,42 @@ function Lever({ lever, c, value, beyond, onChange }) {
 
 const STATUS = { CONFIRMED: ['Confirmed', 'success'], UNCONFIRMED: ['Unconfirmed', 'warning'], DISMISSED: ['Dismissed', 'neutral'], SOURCE_DELETED: ['Source deleted', 'neutral'] };
 
-function Commitments({ model, info }) {
+const SOURCE_TYPE = { 'jira-field': 'Jira field', 'jira-status': 'Jira status', 'jira-link': 'Jira link', 'confluence-macro': 'Confluence macro', text: 'Confluence page text' };
+
+/** Every commitment with the value in force: recorded, or simulated beside the recorded one. */
+function Commitments({ rows }) {
+  const simulating = rows.some((r) => r.simulated);
   return (
     <div className="table-scroll">
-      <table className="data-table">
-        <caption className="sr-only">Commitments in this analysis that you can view</caption>
-        <thead><tr><th scope="col">Commitment</th><th scope="col">Source</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Flexibility</th></tr></thead>
+      <table className="data-table commitments">
+        <caption className="sr-only">Commitments in this analysis that you can view{simulating ? ', with simulated values marked' : ''}</caption>
+        <thead><tr><th scope="col">Commitment</th><th scope="col">{simulating ? 'Value used' : 'Value'}</th><th scope="col">Owner</th><th scope="col">Flexibility</th><th scope="col">Status</th></tr></thead>
         <tbody>
-          {model.commitments.map((c) => {
-            const x = info.get(c.id);
-            const [st, tone] = STATUS[c.status] ?? [c.status, 'neutral'];
+          {rows.map((r) => {
+            const [st, tone] = STATUS[r.status] ?? [r.status, 'neutral'];
             return (
-              <tr key={c.id}>
-                <td>{x?.text ?? c.label ?? c.id}{c.promise && <> <Lozenge tone="info">Promise</Lozenge></>}</td>
-                <td>{c.source?.label ?? '—'}</td>
-                <td>{c.owner?.team ?? c.owner?.name ?? '—'}</td>
+              <tr key={r.id} className={r.simulated ? 'simulated' : ''}>
+                <th scope="row">
+                  <span className="clamp" title={r.simulated?.text ?? r.text}>{r.simulated?.text ?? r.text}</span>
+                  {r.promise && <Lozenge tone="info">Promise</Lozenge>}
+                  <details className="row-details">
+                    <summary>Source and details</summary>
+                    <dl>
+                      {r.simulated && <div><dt>Recorded as</dt><dd>{r.text}</dd></div>}
+                      <div><dt>Source</dt><dd>{r.source ?? 'Not recorded'}{SOURCE_TYPE[r.sourceType] ? ` (${SOURCE_TYPE[r.sourceType]})` : ''}</dd></div>
+                      <div><dt>Commitment id</dt><dd><code>{r.id}</code></dd></div>
+                    </dl>
+                  </details>
+                </th>
+                <td className="value">
+                  <span className="value-kind">{KIND_TEXT[r.kind] ?? r.kind}</span>
+                  {r.simulated
+                    ? <><strong>{r.simulated.value}</strong><Lozenge tone="discovery"><Icon name="flask" /> Simulated</Lozenge><span className="recorded">Recorded: {r.value}</span></>
+                    : <span>{r.value}</span>}
+                </td>
+                <td>{r.owner ?? '—'}</td>
+                <td>{r.flex === null ? 'Fixed' : `Up to ${days(r.flex)}`}</td>
                 <td><Lozenge tone={tone}>{st}</Lozenge></td>
-                <td>{c.strength === 'NEGOTIABLE' ? `Up to ${days(c.flex ?? 0)}` : 'Fixed'}</td>
               </tr>
             );
           })}
@@ -270,6 +317,16 @@ export default function ScopeView({ id, sample, onHome }) {
   }, [state.data, g]);
   const moved = Object.values(relax).some((d) => d > 0);
   const live = useMemo(() => (g && moved ? solve(g, relax) : null), [g, relax, moved]);
+  const rows = useMemo(() => (g ? commitmentRows(g, state.data.model.commitments, relax) : []), [g, state.data, relax]);
+  const exploreRef = useRef(/** @type {HTMLElement|null} */ (null));
+  /** Move the view and keyboard focus together, so the user can go to the verdict and back. */
+  const goTo = (/** @type {HTMLElement|null|undefined} */ el) => {
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'start' });
+  };
+  const toVerdict = () => goTo(document.getElementById('verdict-title'));
+  const adjustRef = useRef(/** @type {HTMLElement|null} */ (null));
   const showSkeleton = useDelayed(state.loading && !state.data);
 
   const reset = () => { setRelax({}); setReview(false); setProposal(null); };
@@ -304,6 +361,10 @@ export default function ScopeView({ id, sample, onHome }) {
   const liveOk = live && live.feasibility === 'HOLDS';
   const changed = Object.entries(relax).filter(([, d]) => d > 0);
 
+  /** The change in play is one of the listed solutions, or else came from the sliders. */
+  const fromOption = (base.options ?? []).some((o) => { const r = relaxOf(o); return r && sameRelax(r, relax); });
+  const toChanges = () => goTo(fromOption ? exploreRef.current : adjustRef.current ?? exploreRef.current);
+
   const propose = async () => {
     setBusy(true);
     const r = await call('propose-relax', { scopeId: id, relax: Object.fromEntries(changed), idempotencyKey: idem.current });
@@ -311,27 +372,34 @@ export default function ScopeView({ id, sample, onHome }) {
     setProposal(r);
   };
 
-  const explore = (conflict || levers.length > 0) && (
+  const solutions = conflict && base.options?.length > 0 && (
     <section className="block explore" aria-labelledby="explore-title">
-      <h2 id="explore-title">Explore changes</h2>
+      <h2 id="explore-title" tabIndex={-1} ref={(el) => { exploreRef.current = el; }}>Explore changes</h2>
       <p className="block-intro">Simulations run in your browser on the commitments you can view. Nothing changes in Jira or Impasse until a proposal is approved by every owner involved.</p>
-      {conflict && base.options?.length > 0 && <Solutions options={base.options} g={g} info={info} relax={relax} onSimulate={(r) => { setRelax(r); setReview(false); setProposal(null); }} />}
-      <div className="adjust">
-        <h3>Adjust commitments</h3>
+      <Solutions options={base.options} g={g} info={info} relax={relax} live={live} onVerdict={toVerdict} onReset={reset} onSimulate={(r) => { setRelax(r); setReview(false); setProposal(null); }} />
+    </section>
+  );
+  // Full width under the proof and solutions: sliders need room, and a second long column would leave the first one blank.
+  const adjust = (conflict || levers.length > 0) && (
+    <section className="block adjust" aria-labelledby="adjust-title">
+        <h2 id="adjust-title" tabIndex={-1} ref={(el) => { adjustRef.current = el; }}>Adjust commitments</h2>
+        <p className="block-intro">{solutions ? 'Try your own values. The verdict and timeline update as you move them.' : 'Simulations run in your browser on the commitments you can view. Nothing changes in Jira or Impasse until a proposal is approved by every owner involved.'}</p>
         {levers.length === 0 && (
           <p className="subtle">None of the commitments you can view is marked negotiable, so there is nothing to adjust here. {conflict ? 'Moving the promise is still possible. ' : ''}Owners can mark their own commitments negotiable{sample ? '' : ' under Your commitments'}.</p>
         )}
+        <div className="levers">
         {levers.map((l) => (
           <Lever key={l.cid} lever={l} c={info.get(l.cid)} beyond={beyond} value={relax[l.cid] ?? 0}
             onChange={(d) => { setRelax((r) => ({ ...r, [l.cid]: d })); setReview(false); setProposal(null); }} />
         ))}
+        </div>
         {levers.length > 0 && (
           <label className="check">
             <input type="checkbox" checked={beyond} onChange={(e) => { setBeyond(e.target.checked); if (!e.target.checked) setRelax((r) => Object.fromEntries(Object.entries(r).map(([k, d]) => [k, Math.min(d, levers.find((x) => x.cid === k)?.flex ?? d)]))); }} />
             <span>Allow changes beyond what owners declared negotiable</span>
           </label>
         )}
-      </div>
+        {live && !fromOption && <SimResult live={live} onVerdict={toVerdict} onReset={reset} />}
     </section>
   );
 
@@ -340,7 +408,7 @@ export default function ScopeView({ id, sample, onHome }) {
       <TopBar onHome={onHome} crumbs={crumbs} />
       {sample && <p className="sample-note"><Icon name="info" /> This is sample data, solved in your browser. Nothing is read from or written to your site.</p>}
 
-      <Verdict base={base.verdict} live={live} baseCanvas={base.canvas} liveCanvas={live?.canvas} sample={sample} chain={chain} />
+      <Verdict base={base.verdict} live={live} baseCanvas={base.canvas} liveCanvas={live?.canvas} sample={sample} chain={chain} onBack={adjust ? toChanges : undefined} />
 
       {moved && (
         <div className="sim-bar" role="region" aria-label="Simulation">
@@ -387,30 +455,41 @@ export default function ScopeView({ id, sample, onHome }) {
 
       <Canvas canvas={canvas} proof={proof} active={active} onActive={setActive} before={live ? base.canvas?.promise?.earliest : null} />
 
-      <div className={explore && (proof || !conflict) ? 'columns' : 'stack'}>
-        <div>
-          {proof
-            ? <Proof v={v} proof={proof} chain={chain} active={active} onActive={setActive} info={info} />
-            : (
-              <section className="block" aria-labelledby="commit-title">
-                <h2 id="commit-title">Commitments evaluated</h2>
-                <p className="block-intro">{base.model.commitments.length} {base.model.commitments.length === 1 ? 'commitment' : 'commitments'} you can view, all satisfied together by the timeline above.</p>
-                <Commitments model={base.model} info={info} />
-              </section>
-            )}
+      {(proof || baseProof) ? (
+        <div className={solutions ? 'columns' : 'stack'}>
+          <div>
+            {proof
+              ? <Proof v={v} proof={proof} active={active} onActive={setActive} info={info} />
+              : <Proof v={base.verdict} proof={baseProof} active={null} onActive={() => {}} info={info} resolvedBy={relax} />}
+          </div>
+          {solutions || null}
         </div>
-        {explore || null}
-      </div>
+      ) : solutions || null}
+      {adjust || null}
 
-      {proof && (
+      {proof ? (
         <details className="disclosure">
-          <summary>All commitments in this analysis ({base.model.commitments.length})</summary>
-          <Commitments model={base.model} info={info} />
+          <summary>All commitments in this analysis ({rows.length}){moved ? ', with simulated values' : ''}</summary>
+          <Commitments rows={rows} />
         </details>
+      ) : (
+        <section className="block" aria-labelledby="commit-title">
+          <div className="section-head tight">
+            <h2 id="commit-title">Commitments evaluated</h2>
+            {moved && <Lozenge tone="discovery"><Icon name="flask" /> Simulation, not recorded</Lozenge>}
+          </div>
+          <p className="block-intro">
+            {moved
+              ? <>With {changed.length === 1 ? 'the simulated value' : `the ${changed.length} simulated values`} marked below, the {rows.length} commitments you can view can all hold together, as the timeline shows. The recorded values {conflict ? 'can’t' : 'are unchanged'}{conflict ? ': they still conflict.' : '.'}</>
+              : <>{rows.length} {rows.length === 1 ? 'commitment' : 'commitments'} you can view, all satisfied together by the timeline above.</>}
+          </p>
+          <Commitments rows={rows} />
+        </section>
       )}
 
       {!sample && !moved && <OwnerPanel commitments={base.model.commitments} attention={base.attention} describe={(c) => describeCommitment(g, c)} onChanged={reload} />}
 
+      {base.scope?.asOf && <p className="footnote"><Icon name="info" /> Status facts in this analysis, such as “not started”, were recorded for {base.scope.asOf.date} ({base.scope.asOf.basis}), the day it was created. They aren’t updated daily.</p>}
       <p className="footnote"><Icon name="info" /> {base.note}</p>
     </main>
   );

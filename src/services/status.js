@@ -88,7 +88,7 @@ export async function scopeStatus(deps, principal, scopeId) {
     options = r.options.map((o) => describeOption(g, o));
   }
   return {
-    scope: { id: scope.id, name: scope.name, version: head.version },
+    scope: { id: scope.id, name: scope.name, version: head.version, asOf: scope.definition?.asOf?.date ? scope.definition.asOf : null },
     verdict: summary,
     options,
     canvas: canvasData(g, v),

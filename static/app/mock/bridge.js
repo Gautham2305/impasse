@@ -14,7 +14,7 @@ const extra = {
   'release-source': { ok: true, data: {} },
   // Shapes follow the real resolvers; the values are made up for the preview.
   'discover-preview': { ok: true, data: { projects: ['PLAT', 'MKT'], invalid: [], attention: [{ quote: 'Legal review usually takes about two weeks.', pageId: '98305' }],
-    counts: { issues: 12, commitments: 9, needConfirmation: 2, couldNotRead: 0, notDoneAsOf: 4, asOf: '2026-12-20', truncated: false, maxIssues: 200, capacityUsedPct: 3, capacityAfterPct: 5, fits: true } } },
+    counts: { issues: 12, commitments: 9, needConfirmation: 2, couldNotRead: 0, notDoneAsOf: 4, asOf: '2026-12-20', asOfBasis: 'UTC+05:30', truncated: false, maxIssues: 200, capacityUsedPct: 3, capacityAfterPct: 5, fits: true } } },
   'create-scope': { ok: true, data: { scopeId: 'scope:atlas' } },
   'find-projects': { ok: true, data: [{ key: 'PLAT', name: 'Platform' }, { key: 'MKT', name: 'Marketing' }, { key: 'LEGAL', name: 'Legal' }, { key: 'SALES', name: 'Sales' }] },
   'find-issues': { ok: true, data: [{ key: 'PLAT-101', summary: 'Engineering complete' }, { key: 'LEGAL-7', summary: 'Legal approval' }, { key: 'MKT-3', summary: 'Marketing launch prep' }] },
@@ -24,11 +24,21 @@ const extra = {
   'apply-to-jira': fail('Preview only: nothing is written to Jira.'),
 };
 
-export const invoke = (name) => later(fixtures[name] ?? extra[name] ?? fail('Preview only: this action needs the real app.'));
+// Search answers depend on the text, slowly enough to see the pending state; "fail" shows the error state.
+const search = {
+  'find-issues': (q) => extra['find-issues'].data.filter((i) => `${i.key} ${i.summary}`.toLowerCase().includes(q)),
+  'find-projects': (q) => extra['find-projects'].data.filter((p) => `${p.key} ${p.name}`.toLowerCase().includes(q)),
+};
+export const invoke = (name, payload = {}) => {
+  const q = String(payload.query ?? '').toLowerCase();
+  if (name in search) return new Promise((r) => setTimeout(() => r(q === 'fail' ? fail('Jira didn’t answer this search. Try again.') : { ok: true, data: search[name](q) }), 600));
+  return later(fixtures[name] ?? extra[name] ?? fail('Preview only: this action needs the real app.'));
+};
 // The real Atlassian theme CSS (light, dark, typography, spacing, shape), as Forge's
 // view.theme.enable() would load it. Pick a mode with ?theme=dark (default light).
 const THEME_CSS = [light, dark, typography, spacing, shape].join('\n');
 export const view = {
+  getContext: async () => ({ timezone: 'Asia/Kolkata' }),
   theme: {
     enable: async () => {
       const style = document.createElement('style');
